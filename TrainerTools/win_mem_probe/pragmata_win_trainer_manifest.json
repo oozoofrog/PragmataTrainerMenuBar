@@ -1,0 +1,828 @@
+{
+  "patterns": [
+    {
+      "id": "ammo_00_app_Wp7000WeaponParameter",
+      "wp_types": [
+        "app.Wp7000WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it01000/userdata/im01000weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        18,
+        18,
+        18,
+        18,
+        20,
+        20,
+        20,
+        20,
+        20,
+        21,
+        21,
+        21,
+        21,
+        21,
+        22,
+        22,
+        22,
+        22,
+        22,
+        24
+      ],
+      "boosted": [
+        54,
+        54,
+        54,
+        54,
+        60,
+        60,
+        60,
+        60,
+        60,
+        63,
+        63,
+        63,
+        63,
+        63,
+        66,
+        66,
+        66,
+        66,
+        66,
+        72
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_01_app_Wp7800WeaponParameter",
+      "wp_types": [
+        "app.Wp7800WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it01300/userdata/im01300weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        3,
+        3,
+        4,
+        4,
+        4,
+        5,
+        5,
+        6
+      ],
+      "boosted": [
+        9,
+        9,
+        12,
+        12,
+        12,
+        15,
+        15,
+        18
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_02_app_Wp7900WeaponParameter",
+      "wp_types": [
+        "app.Wp7900WeaponParameter",
+        "app.Wp20000WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it01500/userdata/im01500weaponparameteruserdata.user.3",
+        "natives/stm/item/prefab/it04000/userdata/im04000weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        6,
+        6,
+        6,
+        6,
+        7,
+        7,
+        7,
+        7,
+        7,
+        8,
+        8,
+        8,
+        8,
+        8,
+        9,
+        9,
+        9,
+        9,
+        9,
+        10
+      ],
+      "boosted": [
+        18,
+        18,
+        18,
+        18,
+        21,
+        21,
+        21,
+        21,
+        21,
+        24,
+        24,
+        24,
+        24,
+        24,
+        27,
+        27,
+        27,
+        27,
+        27,
+        30
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_03_app_Wp8000WeaponParameter",
+      "wp_types": [
+        "app.Wp8000WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it01600/userdata/im01600weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        4,
+        4,
+        4,
+        4,
+        5,
+        5,
+        6,
+        6
+      ],
+      "boosted": [
+        12,
+        12,
+        12,
+        12,
+        15,
+        15,
+        18,
+        18
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_04_app_Wp8100WeaponParameter",
+      "wp_types": [
+        "app.Wp8100WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it01700/userdata/im01700weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        50,
+        50,
+        60,
+        60,
+        60,
+        70,
+        70,
+        80
+      ],
+      "boosted": [
+        150,
+        150,
+        180,
+        180,
+        180,
+        210,
+        210,
+        240
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_05_app_Wp8200WeaponParameter",
+      "wp_types": [
+        "app.Wp8200WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it01800/userdata/im01800weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        4,
+        4,
+        5,
+        5,
+        5,
+        6,
+        6,
+        7
+      ],
+      "boosted": [
+        12,
+        12,
+        15,
+        15,
+        15,
+        18,
+        18,
+        21
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_06_app_Wp8300WeaponParameter",
+      "wp_types": [
+        "app.Wp8300WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it01900/userdata/im01900weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        8,
+        8,
+        8,
+        12,
+        12,
+        16,
+        18,
+        21
+      ],
+      "boosted": [
+        24,
+        24,
+        24,
+        36,
+        36,
+        48,
+        54,
+        63
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_07_app_Wp8600WeaponParameter",
+      "wp_types": [
+        "app.Wp8600WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it02200/userdata/im02200weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        3,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        5
+      ],
+      "boosted": [
+        9,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        15
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_08_app_Wp8900WeaponParameter",
+      "wp_types": [
+        "app.Wp8900WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it02500/userdata/im02500weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        3,
+        3,
+        3,
+        4,
+        4,
+        4,
+        5,
+        5
+      ],
+      "boosted": [
+        9,
+        9,
+        9,
+        12,
+        12,
+        12,
+        15,
+        15
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_09_app_Wp9000WeaponParameter",
+      "wp_types": [
+        "app.Wp9000WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it02600/userdata/im02600weaponparameteruserdatanew.user.3"
+      ],
+      "original": [
+        12,
+        12,
+        12,
+        20,
+        20,
+        20,
+        28,
+        28
+      ],
+      "boosted": [
+        36,
+        36,
+        36,
+        60,
+        60,
+        60,
+        84,
+        84
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    },
+    {
+      "id": "ammo_10_app_Wp10100WeaponParameter",
+      "wp_types": [
+        "app.Wp10100WeaponParameter"
+      ],
+      "files": [
+        "natives/stm/item/prefab/it03100/userdata/im03100weaponparameteruserdata.user.3"
+      ],
+      "original": [
+        4,
+        4,
+        4,
+        5,
+        5,
+        5,
+        6,
+        7
+      ],
+      "boosted": [
+        12,
+        12,
+        12,
+        15,
+        15,
+        15,
+        18,
+        21
+      ],
+      "infinite": [
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999,
+        9999
+      ]
+    }
+  ],
+  "reward_patterns": [
+    {
+      "id": "reward_00_hash_2074518467_10_10",
+      "files": [
+        "natives/stm/character/prefab/ch14100/userdata/ch14100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14300/userdata/ch14300enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14400/userdata/ch14400enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14600/userdata/ch14600enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16000/userdata/ch16000enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16001/userdata/ch16001enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16001/userdata/ch16001enemydropitemuserdata_2.user.3",
+        "natives/stm/character/prefab/ch16005/userdata/ch16005enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16010/userdata/ch16010enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16010/userdata/ch16010enemydropitemuserdata_ch030.user.3",
+        "natives/stm/character/prefab/ch16021/userdata/ch16021enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16022/userdata/ch16022enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16030/userdata/ch16030enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16031/userdata/ch16031enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16032/userdata/ch16032enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16060/userdata/ch16060enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16091/userdata/ch16091enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16092/userdata/ch16092enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16095/userdata/ch16095enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16100/userdata/ch16100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16200/userdata/ch16200enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17000/userdata/ch17000enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17001/userdata/ch17001enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17020/userdata/ch17020enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17021/userdata/ch17021enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17100/userdata/ch17100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17200/userdata/ch17200enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch18000/userdata/ch18000enemydropitemuserdata.user.3"
+      ],
+      "original": [
+        2074518467,
+        10,
+        10
+      ],
+      "boosted": [
+        2074518467,
+        30,
+        30
+      ]
+    },
+    {
+      "id": "reward_01_hash_1179591319_100_100",
+      "files": [
+        "natives/stm/character/prefab/ch14100/userdata/ch14100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14100/userdata/ch14100enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch14200/userdata/ch14200enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14200/userdata/ch14200enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch14300/userdata/ch14300enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14300/userdata/ch14300enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch14310/userdata/ch14310enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14400/userdata/ch14400enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14500/userdata/ch14500enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14500/userdata/ch14500enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch14600/userdata/ch14600enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16000/userdata/ch16000enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16001/userdata/ch16001enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16001/userdata/ch16001enemydropitemuserdata_2.user.3",
+        "natives/stm/character/prefab/ch16005/userdata/ch16005enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16010/userdata/ch16010enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16010/userdata/ch16010enemydropitemuserdata_ch030.user.3",
+        "natives/stm/character/prefab/ch16010/userdata/ch16010enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch16021/userdata/ch16021enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16022/userdata/ch16022enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16030/userdata/ch16030enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16031/userdata/ch16031enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16032/userdata/ch16032enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16050/userdata/ch16050enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16060/userdata/ch16060enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16091/userdata/ch16091enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16092/userdata/ch16092enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16095/userdata/ch16095enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16100/userdata/ch16100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16200/userdata/ch16200enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17000/userdata/ch17000enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17001/userdata/ch17001enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17020/userdata/ch17020enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17021/userdata/ch17021enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17100/userdata/ch17100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17200/userdata/ch17200enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_2.user.3",
+        "natives/stm/character/prefab/ch18000/userdata/ch18000enemydropitemuserdata.user.3"
+      ],
+      "original": [
+        1179591319,
+        100,
+        100
+      ],
+      "boosted": [
+        1179591319,
+        300,
+        300
+      ]
+    },
+    {
+      "id": "reward_02_hash_1179591319_1000_1000",
+      "files": [
+        "natives/stm/character/prefab/ch14100/userdata/ch14100enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch14200/userdata/ch14200enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch14300/userdata/ch14300enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch16010/userdata/ch16010enemydropitemuserdata_enhanced.user.3"
+      ],
+      "original": [
+        1179591319,
+        1000,
+        1000
+      ],
+      "boosted": [
+        1179591319,
+        3000,
+        3000
+      ]
+    },
+    {
+      "id": "reward_03_hash_1852445624_50_50",
+      "files": [
+        "natives/stm/character/prefab/ch14200/userdata/ch14200enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14300/userdata/ch14300enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14400/userdata/ch14400enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch14600/userdata/ch14600enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16001/userdata/ch16001enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16001/userdata/ch16001enemydropitemuserdata_2.user.3",
+        "natives/stm/character/prefab/ch16005/userdata/ch16005enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16021/userdata/ch16021enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16022/userdata/ch16022enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16030/userdata/ch16030enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16032/userdata/ch16032enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16050/userdata/ch16050enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16060/userdata/ch16060enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16091/userdata/ch16091enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16092/userdata/ch16092enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16095/userdata/ch16095enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16100/userdata/ch16100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch16200/userdata/ch16200enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17001/userdata/ch17001enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17021/userdata/ch17021enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17100/userdata/ch17100enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_1.user.3",
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_3.user.3",
+        "natives/stm/character/prefab/ch18000/userdata/ch18000enemydropitemuserdata.user.3"
+      ],
+      "original": [
+        1852445624,
+        50,
+        50
+      ],
+      "boosted": [
+        1852445624,
+        150,
+        150
+      ]
+    },
+    {
+      "id": "reward_04_hash_1852445624_500_500",
+      "files": [
+        "natives/stm/character/prefab/ch14200/userdata/ch14200enemydropitemuserdata_enhanced.user.3",
+        "natives/stm/character/prefab/ch16010/userdata/ch16010enemydropitemuserdata_enhanced.user.3"
+      ],
+      "original": [
+        1852445624,
+        500,
+        500
+      ],
+      "boosted": [
+        1852445624,
+        1500,
+        1500
+      ]
+    },
+    {
+      "id": "reward_05_hash_2074518467_75_100",
+      "files": [
+        "natives/stm/character/prefab/ch14600/userdata/ch14600enemydropitemuserdata.user.3"
+      ],
+      "original": [
+        2074518467,
+        75,
+        100
+      ],
+      "boosted": [
+        2074518467,
+        225,
+        300
+      ]
+    },
+    {
+      "id": "reward_06_hash_1179591319_200_200",
+      "files": [
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_1.user.3"
+      ],
+      "original": [
+        1179591319,
+        200,
+        200
+      ],
+      "boosted": [
+        1179591319,
+        600,
+        600
+      ]
+    },
+    {
+      "id": "reward_07_hash_1179591319_50_50",
+      "files": [
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata.user.3",
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_1.user.3",
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_3.user.3"
+      ],
+      "original": [
+        1179591319,
+        50,
+        50
+      ],
+      "boosted": [
+        1179591319,
+        150,
+        150
+      ]
+    },
+    {
+      "id": "reward_08_hash_1179591319_300_300",
+      "files": [
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_2.user.3"
+      ],
+      "original": [
+        1179591319,
+        300,
+        300
+      ],
+      "boosted": [
+        1179591319,
+        900,
+        900
+      ]
+    },
+    {
+      "id": "reward_09_hash_1179591319_150_150",
+      "files": [
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_2.user.3"
+      ],
+      "original": [
+        1179591319,
+        150,
+        150
+      ],
+      "boosted": [
+        1179591319,
+        450,
+        450
+      ]
+    },
+    {
+      "id": "reward_10_hash_1179591319_500_500",
+      "files": [
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_3.user.3"
+      ],
+      "original": [
+        1179591319,
+        500,
+        500
+      ],
+      "boosted": [
+        1179591319,
+        1500,
+        1500
+      ]
+    },
+    {
+      "id": "reward_11_hash_1179591319_400_400",
+      "files": [
+        "natives/stm/character/prefab/ch17400/userdata/ch17400enemydropitemuserdata_3.user.3"
+      ],
+      "original": [
+        1179591319,
+        400,
+        400
+      ],
+      "boosted": [
+        1179591319,
+        1200,
+        1200
+      ]
+    }
+  ],
+  "skipped": [
+    {
+      "file": "natives/stm/item/prefab/it01200/userdata/im01200weaponparameteruserdata1.user.3",
+      "wp_type": "app.Wp7600WeaponParameter",
+      "length": 3,
+      "reason": "length<8"
+    },
+    {
+      "file": "natives/stm/item/prefab/it01400/userdata/im01400weaponparameteruserdata.user.3",
+      "wp_type": "app.Wp7700WeaponParameter",
+      "length": 1,
+      "reason": "length<8"
+    },
+    {
+      "file": "natives/stm/item/prefab/it02100/userdata/im02100weaponparameteruserdata.user.3",
+      "wp_type": "app.Wp8500WeaponParameter",
+      "length": 1,
+      "reason": "length<8"
+    },
+    {
+      "file": "natives/stm/item/prefab/it02300/userdata/im02300weaponparameteruserdata.user.3",
+      "wp_type": "app.Wp8700WeaponParameter",
+      "length": 1,
+      "reason": "length<8"
+    },
+    {
+      "file": "natives/stm/item/prefab/it02700/userdata/it02700weaponparameteruserdata.user.3",
+      "wp_type": "app.Wp9100WeaponParameter",
+      "length": 1,
+      "reason": "length<8"
+    }
+  ]
+}
