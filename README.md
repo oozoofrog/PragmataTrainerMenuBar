@@ -22,13 +22,10 @@ Small macOS menu bar wrapper for the existing PRAGMATA CrossOver trainer tools. 
 2. Launch this app:
 
    ```bash
-   cd /Volumes/eyedisk/Bottles/Steam/PragmataTrainerMenuBar
+   cd /.../PragmataTrainerMenuBar
    ./script/build_and_run.sh --verify
    ```
 
 3. Click the `PRAGMATA` menu bar item.
 4. Use scan actions first when unsure, then use write actions deliberately.
 
-The app writes its last captured action log to:
-
-`/Volumes/eyedisk/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/PRAGMATA/_codex_pragmata_menubar_last.log`
