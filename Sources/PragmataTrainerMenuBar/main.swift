@@ -101,7 +101,7 @@ private enum TrainerProcessRunner {
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let paths = TrainerPaths.defaults
+    private var paths = TrainerPaths.liveDefaults()
     private var statusItem: NSStatusItem?
     private var currentStatus = "준비됨"
     private var isRunningAction = false
@@ -129,6 +129,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         addAction(.scanAmmo, to: menu)
         addAction(.scanLunaFilament, to: menu)
         addAction(.scanResourcePairsNonzero, to: menu)
+
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(disabledItem("설정"))
+        menu.addItem(menuItem("자동 탐색 다시 실행", action: #selector(reloadAutoDetectedPaths)))
+        menu.addItem(menuItem("CrossOver wine 선택…", action: #selector(chooseWine)))
+        menu.addItem(menuItem("PRAGMATA 폴더 선택…", action: #selector(chooseGameFolder)))
+        menu.addItem(menuItem("Bottle 이름 설정…", action: #selector(setBottleName)))
+        menu.addItem(menuItem("설정 파일 위치 열기", action: #selector(openConfigLocation)))
+        menu.addItem(menuItem("설정 초기화", action: #selector(resetConfig)))
 
         menu.addItem(NSMenuItem.separator())
         menu.addItem(menuItem("경로/실행 상태 확인", action: #selector(checkStatus)))
@@ -204,7 +213,98 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "PRAGMATA Trainer 상태"
-        alert.informativeText = running + "\n\n" + diagnostics
+        alert.informativeText = "Bottle: \(paths.bottleName)\nConfig: \(paths.configURL.path)\n" + running + "\n\n" + diagnostics
+        alert.addButton(withTitle: "확인")
+        alert.runModal()
+    }
+
+
+    @objc private func reloadAutoDetectedPaths() {
+        paths = TrainerPaths.liveDefaults()
+        currentStatus = "경로 다시 탐색됨"
+        rebuildMenu()
+        checkStatus()
+    }
+
+    @objc private func chooseWine() {
+        let panel = NSOpenPanel()
+        panel.title = "CrossOver wine 실행 파일 선택"
+        panel.prompt = "선택"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = paths.wine.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        updateConfig { config in
+            config.winePath = url.path
+        }
+    }
+
+    @objc private func chooseGameFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "PRAGMATA 설치 폴더 선택"
+        panel.message = "Steam steamapps/common/PRAGMATA 폴더를 선택하세요."
+        panel.prompt = "선택"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = paths.gameRoot
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        updateConfig { config in
+            config.gameRootPath = url.path
+        }
+    }
+
+    @objc private func setBottleName() {
+        let alert = NSAlert()
+        alert.messageText = "CrossOver Bottle 이름"
+        alert.informativeText = "CrossOver에서 보이는 bottle 이름을 입력하세요. 보통 Steam 입니다."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = paths.bottleName
+        alert.accessoryView = field
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        updateConfig { config in
+            config.bottleName = name
+        }
+    }
+
+    @objc private func openConfigLocation() {
+        try? FileManager.default.createDirectory(at: paths.configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        NSWorkspace.shared.open(paths.configURL.deletingLastPathComponent())
+    }
+
+    @objc private func resetConfig() {
+        do {
+            try TrainerConfigStore.reset(at: paths.configURL)
+            paths = TrainerPaths.liveDefaults()
+            currentStatus = "설정 초기화됨"
+            rebuildMenu()
+        } catch {
+            showError(title: "설정 초기화 실패", message: error.localizedDescription)
+        }
+    }
+
+    private func updateConfig(_ mutate: (inout TrainerUserConfig) -> Void) {
+        var config = TrainerConfigStore.load(from: paths.configURL) ?? TrainerUserConfig()
+        mutate(&config)
+        do {
+            try TrainerConfigStore.save(config, to: paths.configURL)
+            paths = TrainerPaths.makeDefaults(userConfig: config)
+            currentStatus = "설정 저장됨"
+            rebuildMenu()
+        } catch {
+            showError(title: "설정 저장 실패", message: error.localizedDescription)
+        }
+    }
+
+    private func showError(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
         alert.addButton(withTitle: "확인")
         alert.runModal()
     }
