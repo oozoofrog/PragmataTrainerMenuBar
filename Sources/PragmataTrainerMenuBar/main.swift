@@ -112,7 +112,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let checklistStack = NSStackView()
     private let checkButton = NSButton(title: "준비 상태 확인", target: nil, action: #selector(checkReadiness))
     private let applyButton = NSButton(title: "값 적용…", target: nil, action: #selector(applyValues))
-    private let restoreButton = NSButton(title: "값 원복…", target: nil, action: #selector(restoreValues))
+    private let restoreButton = NSButton(title: "탄약 원복…", target: nil, action: #selector(restoreValues))
     private let logButton = NSButton(title: "마지막 로그 열기", target: nil, action: #selector(openLastLog))
     private let settingsButton = NSButton(title: "설정…", target: nil, action: #selector(openSettings))
 
@@ -267,13 +267,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             showError(title: "값 적용 불가", message: "준비 상태가 applyReady가 아닙니다. 먼저 준비 상태 확인을 실행하세요.")
             return
         }
-        guard confirm(title: "값을 적용할까요?", message: "탄약과 루나 필라멘트 값을 순서대로 적용합니다.") else { return }
+        guard confirm(title: "값을 적용할까요?", message: "탄약과 루나 필라멘트를 적용합니다. Luna Filament 목표값: \(paths.lunaFilamentTarget)") else { return }
         run(commands: commands, title: "값 적용")
     }
 
     @objc private func restoreValues() {
-        guard confirm(title: "값을 원복할까요?", message: "루나 필라멘트와 탄약 값을 순서대로 원복합니다.") else { return }
-        run(commands: TrainerActionPlan.restoreCommands(paths: paths), title: "값 원복")
+        guard confirm(title: "탄약을 원복할까요?", message: "Luna Filament는 고정 원복값이 없어서 자동 원복하지 않습니다.") else { return }
+        run(commands: TrainerActionPlan.restoreCommands(paths: paths), title: "탄약 원복")
     }
 
     private func run(commands: [TrainerCommand], title: String) {
@@ -324,17 +324,21 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = "설정"
         alert.informativeText = "이 trainer에 필요한 정보만 설정합니다. PRAGMATA 폴더나 PRAGMATA.exe 위치는 필요하지 않습니다."
+        alert.addButton(withTitle: "Luna 목표값")
         alert.addButton(withTitle: "Wine 자동 탐색")
         alert.addButton(withTitle: "Wine 선택")
         alert.addButton(withTitle: "Bottle 이름")
         alert.addButton(withTitle: "취소")
 
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
+        let selectedButton = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        switch selectedButton {
+        case 0:
+            chooseLunaFilamentTarget()
+        case 1:
             autoDetectWine()
-        case .alertSecondButtonReturn:
+        case 2:
             chooseWine()
-        case .alertThirdButtonReturn:
+        case 3:
             chooseBottleName()
         default:
             break
@@ -375,6 +379,29 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         updateConfig { config in
             config.bottleName = input.stringValue
+        }
+    }
+
+    private func chooseLunaFilamentTarget() {
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        input.stringValue = String(paths.lunaFilamentTarget)
+
+        let alert = NSAlert()
+        alert.messageText = "Luna Filament 목표값"
+        alert.informativeText = "적용할 Luna Filament 값을 입력하세요. 9999로 제한하지 않습니다."
+        alert.accessoryView = input
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let trimmed = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(trimmed), value >= 0 else {
+            showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
+            return
+        }
+
+        updateConfig { config in
+            config.lunaFilamentTarget = value
         }
     }
 

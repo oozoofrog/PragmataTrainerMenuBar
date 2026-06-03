@@ -1,4 +1,3 @@
-
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
@@ -6,11 +5,16 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <limits.h>
 
 static const uint32_t LUNA_FILAMENT_HASH = 2227368435u;
-static const int OLD_VALUE = 10150;
-static const int NEW_VALUE = 9999;
-static const int RESTORE_VALUE = 10150;
+
+typedef enum {
+    MODE_SCAN = 0,
+    MODE_PATCH = 1,
+    MODE_RESTORE = 2
+} LunaMode;
 
 static int ieq_ascii_wide_ascii(const WCHAR* w, const char* a) {
     while (*w && *a) {
@@ -50,18 +54,77 @@ static int is_readable_protect(DWORD protect) {
            protect == PAGE_EXECUTE_READ || protect == PAGE_EXECUTE_READWRITE || protect == PAGE_EXECUTE_WRITECOPY;
 }
 
-static void print_usage(void) {
-    printf("usage: pragmata_luna_patch.exe --scan-luna-filament | --patch-luna-filament | --restore-luna-filament\n");
+static int read_int_at(const unsigned char* buf, SIZE_T total, SIZE_T index, int offset_ints, int* out) {
+    long long at = (long long)index + (long long)offset_ints * (long long)sizeof(int);
+    if (at < 0 || (SIZE_T)at + sizeof(int) > total) return 0;
+    memcpy(out, buf + (SIZE_T)at, sizeof(int));
+    return 1;
 }
 
-static int scan_or_patch(HANDLE proc, int mode) {
+static int has_luna_filament_signature(const unsigned char* buf, SIZE_T total, SIZE_T index) {
+    int m8 = 0, m7 = 0, m6 = 0, m5 = 0, m3 = 0, m2 = 0;
+    int p2 = 0, p3 = 0, p5 = 0, p6 = 0;
+    if (!read_int_at(buf, total, index, -8, &m8)) return 0;
+    if (!read_int_at(buf, total, index, -7, &m7)) return 0;
+    if (!read_int_at(buf, total, index, -6, &m6)) return 0;
+    if (!read_int_at(buf, total, index, -5, &m5)) return 0;
+    if (!read_int_at(buf, total, index, -3, &m3)) return 0;
+    if (!read_int_at(buf, total, index, -2, &m2)) return 0;
+    if (!read_int_at(buf, total, index, 2, &p2)) return 0;
+    if (!read_int_at(buf, total, index, 3, &p3)) return 0;
+    if (!read_int_at(buf, total, index, 5, &p5)) return 0;
+    if (!read_int_at(buf, total, index, 6, &p6)) return 0;
+
+    return m8 == 2074518467 &&
+           m7 == 0 &&
+           m6 == 0 &&
+           m5 == 0 &&
+           m3 == 0 &&
+           m2 == 1 &&
+           p2 == 0 &&
+           p3 == 0 &&
+           p5 == 0 &&
+           p6 == 1;
+}
+
+static void print_context(const unsigned char* buf, SIZE_T total, SIZE_T index) {
+    printf("context=");
+    for (int offset = -8; offset <= 8; ++offset) {
+        int value = 0;
+        if (offset != -8) printf(",");
+        if (offset == 0) printf("[");
+        if (read_int_at(buf, total, index, offset, &value)) {
+            printf("%d", value);
+        } else {
+            printf("NA");
+        }
+        if (offset == 0) printf("]");
+    }
+}
+
+static int parse_target_value(const char* text, int* out) {
+    errno = 0;
+    char* end = NULL;
+    long value = strtol(text, &end, 10);
+    if (errno || end == text || *end != '\0' || value < 0 || value > INT_MAX) return 0;
+    *out = (int)value;
+    return 1;
+}
+
+static void print_usage(void) {
+    printf("usage: pragmata_luna_patch.exe --scan-luna-filament | --patch-luna-filament <target_value> | --restore-luna-filament <target_value>\n");
+}
+
+static int scan_or_patch(HANDLE proc, LunaMode mode, int target_value, int has_target) {
     const SIZE_T chunk_size = 1024 * 1024;
     const SIZE_T overlap_bytes = 4096;
     unsigned char* buf = (unsigned char*)malloc(chunk_size + overlap_bytes);
     if (!buf) return 9;
-    unsigned long long regions = 0, readable = 0, scanned_mb = 0, direct_old = 0, direct_new = 0, writes = 0, fails = 0;
+
+    unsigned long long regions = 0, readable = 0, scanned_mb = 0;
+    unsigned long long candidates = 0, nonzero_candidates = 0, writes = 0, fails = 0;
     int printed = 0;
-    int max_writes = 8;
+    const int max_writes = 8;
 
     uintptr_t addr = 0;
     MEMORY_BASIC_INFORMATION mbi;
@@ -86,35 +149,34 @@ static int scan_or_patch(HANDLE proc, int mode) {
                     uintptr_t chunk_addr = pos - overlap;
                     SIZE_T align = (SIZE_T)((4 - (chunk_addr & 3)) & 3);
                     for (SIZE_T i = align; i + sizeof(uint32_t) + sizeof(int) <= total; i += 4) {
-                        uint32_t h = 0;
-                        int v = 0;
-                        memcpy(&h, buf + i, sizeof(uint32_t));
-                        if (h != LUNA_FILAMENT_HASH) continue;
-                        memcpy(&v, buf + i + sizeof(uint32_t), sizeof(int));
+                        uint32_t hash = 0;
+                        memcpy(&hash, buf + i, sizeof(uint32_t));
+                        if (hash != LUNA_FILAMENT_HASH) continue;
+                        if (!has_luna_filament_signature(buf, total, i)) continue;
+
+                        int current_value = 0;
+                        memcpy(&current_value, buf + i + sizeof(uint32_t), sizeof(int));
                         uintptr_t hash_addr = chunk_addr + i;
                         uintptr_t value_addr = hash_addr + sizeof(uint32_t);
-                        if (v == OLD_VALUE) {
-                            direct_old++;
-                            if (printed < 40) {
-                                printf("direct_pair old hash_addr=0x%llx value_addr=0x%llx value=%d\n", (unsigned long long)hash_addr, (unsigned long long)value_addr, v);
-                                printed++;
-                            }
-                            if (mode == 1 && writes < (unsigned long long)max_writes) {
-                                SIZE_T written = 0;
-                                BOOL wok = WriteProcessMemory(proc, (LPVOID)value_addr, &NEW_VALUE, sizeof(int), &written);
-                                if (wok && written == sizeof(int)) writes++; else fails++;
-                            }
-                        } else if (v == NEW_VALUE) {
-                            direct_new++;
-                            if (printed < 40) {
-                                printf("direct_pair new hash_addr=0x%llx value_addr=0x%llx value=%d\n", (unsigned long long)hash_addr, (unsigned long long)value_addr, v);
-                                printed++;
-                            }
-                            if (mode == 2 && writes < (unsigned long long)max_writes) {
-                                SIZE_T written = 0;
-                                BOOL wok = WriteProcessMemory(proc, (LPVOID)value_addr, &RESTORE_VALUE, sizeof(int), &written);
-                                if (wok && written == sizeof(int)) writes++; else fails++;
-                            }
+                        candidates++;
+                        if (current_value != 0) nonzero_candidates++;
+
+                        if (printed < 40) {
+                            printf(
+                                "luna_candidate hash_addr=0x%llx value_addr=0x%llx current_value=%d ",
+                                (unsigned long long)hash_addr,
+                                (unsigned long long)value_addr,
+                                current_value
+                            );
+                            print_context(buf, total, i);
+                            printf("\n");
+                            printed++;
+                        }
+
+                        if (mode != MODE_SCAN && current_value != 0 && writes < (unsigned long long)max_writes) {
+                            SIZE_T written = 0;
+                            BOOL wok = WriteProcessMemory(proc, (LPVOID)value_addr, &target_value, sizeof(int), &written);
+                            if (wok && written == sizeof(int)) writes++; else fails++;
                         }
                     }
                     overlap = total < overlap_bytes ? total : overlap_bytes;
@@ -129,29 +191,50 @@ static int scan_or_patch(HANDLE proc, int mode) {
         if (addr == 0 || addr >= 0x0000800000000000ULL) break;
     }
 
-    printf("luna_patch_summary regions=%llu readable=%llu scanned_mb_approx=%llu direct_old=%llu direct_new=%llu writes=%llu fails=%llu old_value=%d new_value=%d restore_value=%d\n",
-        regions, readable, scanned_mb, direct_old, direct_new, writes, fails, OLD_VALUE, NEW_VALUE, RESTORE_VALUE);
+    if (has_target) {
+        printf("luna_scan_summary regions=%llu readable=%llu scanned_mb_approx=%llu candidates=%llu nonzero_candidates=%llu writes=%llu fails=%llu target_value=%d\n",
+            regions, readable, scanned_mb, candidates, nonzero_candidates, writes, fails, target_value);
+    } else {
+        printf("luna_scan_summary regions=%llu readable=%llu scanned_mb_approx=%llu candidates=%llu nonzero_candidates=%llu writes=%llu fails=%llu target_value=unset\n",
+            regions, readable, scanned_mb, candidates, nonzero_candidates, writes, fails);
+    }
     free(buf);
-    return fails ? 6 : 0;
+
+    if (fails) return 6;
+    if (mode != MODE_SCAN && writes == 0) return 7;
+    return 0;
 }
 
 int main(int argc, char** argv) {
     if (argc < 2) { print_usage(); return 1; }
-    int mode = -1;
-    if (strcmp(argv[1], "--scan-luna-filament") == 0) mode = 0;
-    else if (strcmp(argv[1], "--patch-luna-filament") == 0) mode = 1;
-    else if (strcmp(argv[1], "--restore-luna-filament") == 0) mode = 2;
-    else { print_usage(); return 1; }
+
+    LunaMode mode = MODE_SCAN;
+    int target_value = 0;
+    int has_target = 0;
+    if (strcmp(argv[1], "--scan-luna-filament") == 0) {
+        mode = MODE_SCAN;
+    } else if (strcmp(argv[1], "--patch-luna-filament") == 0) {
+        mode = MODE_PATCH;
+        if (argc < 3 || !parse_target_value(argv[2], &target_value)) { print_usage(); return 1; }
+        has_target = 1;
+    } else if (strcmp(argv[1], "--restore-luna-filament") == 0) {
+        mode = MODE_RESTORE;
+        if (argc < 3 || !parse_target_value(argv[2], &target_value)) { print_usage(); return 1; }
+        has_target = 1;
+    } else {
+        print_usage();
+        return 1;
+    }
 
     DWORD pid = find_process_id("PRAGMATA.exe");
     printf("pid=%lu\n", (unsigned long)pid);
     if (!pid) return 2;
     DWORD access = PROCESS_QUERY_INFORMATION | PROCESS_VM_READ;
-    if (mode == 1 || mode == 2) access |= PROCESS_VM_WRITE | PROCESS_VM_OPERATION;
+    if (mode != MODE_SCAN) access |= PROCESS_VM_WRITE | PROCESS_VM_OPERATION;
     HANDLE proc = OpenProcess(access, FALSE, pid);
     printf("open_process=%s gle=%lu\n", proc ? "ok" : "fail", (unsigned long)GetLastError());
     if (!proc) return 3;
-    int rc = scan_or_patch(proc, mode);
+    int rc = scan_or_patch(proc, mode, target_value, has_target);
     CloseHandle(proc);
     return rc;
 }

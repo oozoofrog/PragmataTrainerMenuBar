@@ -33,13 +33,13 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertNil(command.workingDirectory)
     }
 
-    func testLunaPatchRunsBundledPatcherInsideConfiguredBottle() throws {
+    func testLunaPatchRunsBundledPatcherInsideConfiguredBottleWithConfiguredTarget() throws {
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         let tools = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
         let wine = temp.appendingPathComponent("wine")
         try Data().write(to: wine)
-        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam")
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam", lunaFilamentTarget: 123456)
         let paths = TrainerPaths.makeDefaults(
             resourceRoot: temp,
             homeDirectory: temp,
@@ -51,25 +51,24 @@ final class TrainerCoreTests: XCTestCase {
         let command = TrainerAction.patchLunaFilament.command(paths: paths)
 
         XCTAssertEqual(command.executable, wine)
-        XCTAssertEqual(command.arguments, ["--bottle", "Steam", "--", tools.appendingPathComponent("pragmata_luna_patch.exe").path, "--patch-luna-filament"])
+        XCTAssertEqual(command.arguments, ["--bottle", "Steam", "--", tools.appendingPathComponent("pragmata_luna_patch.exe").path, "--patch-luna-filament", "123456"])
         XCTAssertNil(command.workingDirectory)
     }
 
-    func testLunaPatchTargetsCurrentObservedFilamentValue() throws {
+    func testLunaPatchUsesDynamicLocatorAndCallerProvidedTarget() throws {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         let source = try String(
             contentsOf: root.appendingPathComponent("TrainerTools/win_mem_probe/pragmata_luna_patch.c"),
             encoding: .utf8
         )
-        let resourceProbe = try String(
-            contentsOf: root.appendingPathComponent("TrainerTools/win_mem_probe/pragmata_resource_probe.c"),
-            encoding: .utf8
-        )
 
-        XCTAssertTrue(source.contains("static const int OLD_VALUE = 10150;"))
-        XCTAssertTrue(source.contains("static const int RESTORE_VALUE = 10150;"))
-        XCTAssertTrue(resourceProbe.contains("{\"luna_filament\", 10150}"))
-        XCTAssertTrue(resourceProbe.contains("{\"luna_filament_candidate\", 2227368435u, 10150}"))
+        XCTAssertTrue(source.contains("static const uint32_t LUNA_FILAMENT_HASH = 2227368435u;"))
+        XCTAssertTrue(source.contains("--patch-luna-filament <target_value>"))
+        XCTAssertTrue(source.contains("nonzero_candidates"))
+        XCTAssertTrue(source.contains("target_value"))
+        XCTAssertFalse(source.contains("static const int OLD_VALUE"))
+        XCTAssertFalse(source.contains("static const int NEW_VALUE = 9999;"))
+        XCTAssertFalse(source.contains("static const int RESTORE_VALUE"))
     }
 
     func testDefaultsUseBundledTrainerToolsWhenPresent() throws {
@@ -171,12 +170,12 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(paths.wine, savedWine)
     }
 
-    func testUserConfigOnlyOverridesWineAndBottle() throws {
+    func testUserConfigOverridesWineBottleAndLunaTarget() throws {
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         let tools = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
         let wine = temp.appendingPathComponent("custom-wine")
-        let config = TrainerUserConfig(winePath: wine.path, bottleName: "CustomBottle")
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "CustomBottle", lunaFilamentTarget: 234567)
 
         let paths = TrainerPaths.makeDefaults(
             resourceRoot: temp,
@@ -188,7 +187,23 @@ final class TrainerCoreTests: XCTestCase {
 
         XCTAssertEqual(paths.wine, wine)
         XCTAssertEqual(paths.bottleName, "CustomBottle")
+        XCTAssertEqual(paths.lunaFilamentTarget, 234567)
         XCTAssertEqual(paths.trainerToolRoot, tools)
+    }
+
+    func testDefaultLunaTargetPreservesPreviousInitialValueWithoutCapping() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        _ = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            workingDirectory: temp
+        )
+
+        XCTAssertEqual(paths.lunaFilamentTarget, 9999)
     }
 
     func testLastLogAlwaysUsesApplicationSupport() throws {
@@ -315,6 +330,26 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .passed })
     }
 
+    func testReadinessClassifiesDynamicLunaCandidateAsApplyReady() {
+        let setup = TrainerReadinessReport(
+            state: .gameNotRunning,
+            checks: [
+                TrainerReadinessCheck(title: "CrossOver wine", status: .passed, detail: "/wine"),
+                TrainerReadinessCheck(title: "Bottle", status: .passed, detail: "Steam"),
+                TrainerReadinessCheck(title: "Trainer tools", status: .passed, detail: "/tools")
+            ]
+        )
+
+        let report = TrainerReadinessReport.classifyProbeOutputs(
+            setupReport: setup,
+            ammoOutput: "pid=2088\nopen_process=ok gle=0\nammo_summary regions=10 readable=5 scanned_mb_approx=50 original_matches=11 boosted_matches=0 infinite_matches=0 writes=0 write_failures=0\n",
+            lunaOutput: "pid=2088\nopen_process=ok gle=0\nluna_candidate hash_addr=0x1 value_addr=0x5 current_value=10354\nluna_scan_summary regions=10 readable=5 scanned_mb_approx=50 candidates=2 nonzero_candidates=1 writes=0 fails=0 target_value=unset\n"
+        )
+
+        XCTAssertEqual(report.state, .applyReady)
+        XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .passed })
+    }
+
     func testApplyPlanReturnsNoWriteCommandsUnlessReadinessIsApplyReady() {
         let report = TrainerReadinessReport(state: .gameDetected, checks: [])
 
@@ -331,12 +366,11 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(commands[1], TrainerAction.patchLunaFilament.command(paths: .defaults))
     }
 
-    func testRestorePlanRunsLunaThenAmmo() {
+    func testRestorePlanRunsAmmoOnlyBecauseLunaHasNoFixedBaseline() {
         let commands = TrainerActionPlan.restoreCommands(paths: .defaults)
 
-        XCTAssertEqual(commands.count, 2)
-        XCTAssertEqual(commands[0], TrainerAction.restoreLunaFilament.command(paths: .defaults))
-        XCTAssertEqual(commands[1], TrainerAction.restoreAmmo.command(paths: .defaults))
+        XCTAssertEqual(commands.count, 1)
+        XCTAssertEqual(commands[0], TrainerAction.restoreAmmo.command(paths: .defaults))
     }
 
     private func makeTrainerToolRoot(at root: URL) throws -> URL {

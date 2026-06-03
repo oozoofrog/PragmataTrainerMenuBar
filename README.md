@@ -18,6 +18,7 @@ The app only needs the information required to run the bundled trainer executabl
 
 1. `winePath`: the CrossOver `wine` executable
 2. `bottleName`: the CrossOver bottle name, defaulting to `Steam`
+3. `lunaFilamentTarget`: the Luna Filament value to write, defaulting to `9999` but editable without an app-side cap
 
 The app does **not** need:
 
@@ -32,7 +33,7 @@ The Windows trainer processes find the running game process by the process name 
 ## What it does
 
 - Runs the bundled Windows-side ammo trainer inside the configured CrossOver bottle.
-- Runs the bundled Luna Filament patcher/restore/scan commands.
+- Runs the bundled Luna Filament scanner/patcher. The scanner locates the target from the Luna Filament hash/structure, not from a fixed current value.
 - Runs read-only ammo/resource scans.
 - Opens the latest trainer log.
 - Installs the macOS window app to `~/Applications` by default.
@@ -44,6 +45,7 @@ The Windows trainer processes find the running game process by the process name 
 - It does not install REFramework, `dinput8.dll`, patch PAKs, or loose `natives` files.
 - It does not auto-patch anything on launch.
 - It does not search for or require the PRAGMATA game folder.
+- It does not use a fixed Luna Filament restore value; Luna values can change, so the default restore flow only restores ammo.
 - It includes the experimental upgrade-part patch binaries for transparency, but default apply/restore actions exclude them until a stable changed-value scan confirms the address structure.
 
 ## Build and launch
@@ -99,6 +101,7 @@ Open the app window and click `설정…`. The settings dialog only exposes thes
 - `Wine 자동 탐색`: clear the saved Wine path and rerun focused CrossOver wine detection.
 - `Wine 선택`: choose the CrossOver `wine` executable manually.
 - `Bottle 이름`: enter the CrossOver bottle name where PRAGMATA is running.
+- `Luna 목표값`: enter the Luna Filament value to write. The app stores it and passes it to the Windows patcher.
 - `취소`: close the dialog without changing settings.
 
 The config file is stored at:
@@ -112,6 +115,7 @@ Example config:
 ```json
 {
   "bottleName" : "Steam",
+  "lunaFilamentTarget" : 9999,
   "winePath" : "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine"
 }
 ```
@@ -142,8 +146,8 @@ export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
    - `게임 미실행`: launch PRAGMATA and enter title/gameplay.
    - `게임 감지됨, 적용 대상 확인 필요`: enter gameplay/inventory and run the check again.
    - `적용 가능`: `값 적용…` is enabled.
-6. Click `값 적용…` to apply ammo and Luna Filament values.
-7. Use `값 원복…` to restore supported values.
+6. Click `값 적용…` to apply ammo and the configured Luna Filament target value.
+7. Use `탄약 원복…` to restore ammo. Luna Filament is not restored to a hardcoded value.
 
 The app writes its last captured action log to:
 
@@ -156,8 +160,8 @@ The app writes its last captured action log to:
 The main window exposes the normal app controls directly:
 
 - `준비 상태 확인`: refresh Wine, bottle, bundled tools, process, and apply-readiness checks.
-- `값 적용…`: after an `적용 가능` readiness result, confirm and apply the supported ammo and Luna Filament values.
-- `값 원복…`: confirm and restore the supported values.
+- `값 적용…`: after an `적용 가능` readiness result, confirm and apply ammo plus the configured Luna Filament target value.
+- `탄약 원복…`: confirm and restore ammo. Luna Filament has no fixed baseline restore value.
 - `마지막 로그 열기`: open the latest captured trainer log.
 - `설정…`: open the settings dialog described above.
 

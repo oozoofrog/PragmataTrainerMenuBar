@@ -89,6 +89,7 @@ public struct TrainerReadinessReport: Equatable, Sendable {
             || Self.integerValue(named: "infinite_matches", in: ammoOutput) > 0
         let lunaReady = Self.integerValue(named: "direct_old", in: lunaOutput) > 0
             || Self.integerValue(named: "direct_new", in: lunaOutput) > 0
+            || Self.integerValue(named: "nonzero_candidates", in: lunaOutput) > 0
 
         var checks = setupReport.checks.filter { $0.title != "Game process" && $0.title != "Memory access" && $0.title != "Apply targets" }
 
@@ -127,13 +128,17 @@ public struct TrainerReadinessReport: Equatable, Sendable {
     }
 }
 
+public let defaultLunaFilamentTarget = 9999
+
 public struct TrainerUserConfig: Codable, Equatable, Sendable {
     public var winePath: String?
     public var bottleName: String?
+    public var lunaFilamentTarget: Int?
 
-    public init(winePath: String? = nil, bottleName: String? = nil) {
+    public init(winePath: String? = nil, bottleName: String? = nil, lunaFilamentTarget: Int? = nil) {
         self.winePath = winePath?.nilIfEmpty
         self.bottleName = bottleName?.nilIfEmpty
+        self.lunaFilamentTarget = lunaFilamentTarget.flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 
@@ -169,6 +174,7 @@ public struct TrainerPaths: Equatable, Sendable {
     public let trainer: URL
     public let lunaPatch: URL
     public let resourceProbe: URL
+    public let lunaFilamentTarget: Int
     public let menubarLastLog: URL
     public let configURL: URL
 
@@ -179,6 +185,7 @@ public struct TrainerPaths: Equatable, Sendable {
         trainer: URL,
         lunaPatch: URL,
         resourceProbe: URL,
+        lunaFilamentTarget: Int,
         menubarLastLog: URL,
         configURL: URL
     ) {
@@ -188,6 +195,7 @@ public struct TrainerPaths: Equatable, Sendable {
         self.trainer = trainer
         self.lunaPatch = lunaPatch
         self.resourceProbe = resourceProbe
+        self.lunaFilamentTarget = lunaFilamentTarget
         self.menubarLastLog = menubarLastLog
         self.configURL = configURL
     }
@@ -210,6 +218,7 @@ public struct TrainerPaths: Equatable, Sendable {
         let bottleName = userConfig?.bottleName
             ?? environment["PRAGMATA_CROSSOVER_BOTTLE"]?.nilIfEmpty
             ?? "Steam"
+        let lunaFilamentTarget = userConfig?.lunaFilamentTarget ?? defaultLunaFilamentTarget
         let trainerToolRoot = findTrainerToolRoot(resourceRoot: resourceRoot, workingDirectory: workingDirectory)
         let wine = userConfig?.winePath.map { URL(fileURLWithPath: $0) }
             ?? environment["PRAGMATA_CROSSOVER_WINE"]?.nilIfEmpty.map { URL(fileURLWithPath: $0) }
@@ -223,6 +232,7 @@ public struct TrainerPaths: Equatable, Sendable {
             trainer: trainerToolRoot.appendingPathComponent("pragmata_win_trainer.exe"),
             lunaPatch: trainerToolRoot.appendingPathComponent("pragmata_luna_patch.exe"),
             resourceProbe: trainerToolRoot.appendingPathComponent("pragmata_resource_probe.exe"),
+            lunaFilamentTarget: lunaFilamentTarget,
             menubarLastLog: log,
             configURL: configURL
         )
@@ -361,7 +371,6 @@ public enum TrainerActionPlan {
 
     public static func restoreCommands(paths: TrainerPaths) -> [TrainerCommand] {
         [
-            TrainerAction.restoreLunaFilament.command(paths: paths),
             TrainerAction.restoreAmmo.command(paths: paths)
         ]
     }
@@ -372,7 +381,6 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
     case restoreAmmo
     case scanAmmo
     case patchLunaFilament
-    case restoreLunaFilament
     case scanLunaFilament
     case scanResourcePairsNonzero
 
@@ -387,9 +395,7 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
         case .scanAmmo:
             return "탄약 상태 스캔"
         case .patchLunaFilament:
-            return "루나 필라멘트 9999 적용"
-        case .restoreLunaFilament:
-            return "루나 필라멘트 원복"
+            return "루나 필라멘트 적용"
         case .scanLunaFilament:
             return "루나 필라멘트 스캔"
         case .scanResourcePairsNonzero:
@@ -399,7 +405,7 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
 
     public var isWriteAction: Bool {
         switch self {
-        case .applyInfiniteAmmo, .restoreAmmo, .patchLunaFilament, .restoreLunaFilament:
+        case .applyInfiniteAmmo, .restoreAmmo, .patchLunaFilament:
             return true
         case .scanAmmo, .scanLunaFilament, .scanResourcePairsNonzero:
             return false
@@ -415,9 +421,7 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
         case .scanAmmo:
             return wineCommand(executable: paths.trainer, arguments: ["--scan-ammo"], paths: paths)
         case .patchLunaFilament:
-            return wineCommand(executable: paths.lunaPatch, arguments: ["--patch-luna-filament"], paths: paths)
-        case .restoreLunaFilament:
-            return wineCommand(executable: paths.lunaPatch, arguments: ["--restore-luna-filament"], paths: paths)
+            return wineCommand(executable: paths.lunaPatch, arguments: ["--patch-luna-filament", String(paths.lunaFilamentTarget)], paths: paths)
         case .scanLunaFilament:
             return wineCommand(executable: paths.lunaPatch, arguments: ["--scan-luna-filament"], paths: paths)
         case .scanResourcePairsNonzero:
