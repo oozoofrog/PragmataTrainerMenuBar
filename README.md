@@ -1,6 +1,6 @@
-# PRAGMATA Trainer Menu Bar
+# PRAGMATA Trainer
 
-Small macOS menu bar wrapper for PRAGMATA trainer tools on **CrossOver + Steam**.
+Small macOS window app for PRAGMATA trainer tools on **CrossOver + Steam**.
 The repository includes the Windows trainer sources, binaries, symbols, and manifest under `TrainerTools/win_mem_probe`.
 
 > Use only for your own offline/single-player game session. The tool does not install REFramework, DLL proxies, loose `natives`, or patch PAK files.
@@ -21,11 +21,13 @@ The repository includes the Windows trainer sources, binaries, symbols, and mani
 - Auto-detects common CrossOver, bottle, Steam, and PRAGMATA paths.
 - Lets you manually configure paths when auto-detection is not enough.
 
+> 강화 부품 is not included in the default apply flow. Its current value `1` produces too many memory candidates and had a prior false-candidate write, so it stays out until a stable changed-value scan confirms the address structure.
+
 ## What it intentionally does not do
 
 - It does not install REFramework, `dinput8.dll`, patch PAKs, or loose `natives` files.
 - It does not auto-patch anything on launch.
-- It includes the experimental upgrade-part patch binaries for transparency, but the menu does not expose them because the first candidate write did not change the visible in-game value.
+- It includes the experimental upgrade-part patch binaries for transparency, but default apply/restore actions exclude them until a stable changed-value scan confirms the address structure.
 
 ## Build and launch
 
@@ -67,9 +69,9 @@ On launch, the app tries to find:
 
 The default bottle name is `Steam`, but if PRAGMATA is found inside another bottle folder, that bottle name can be used.
 
-## Manual configuration from the menu bar
+## Manual configuration
 
-Click the `PRAGMATA` menu bar item and use the **설정** section:
+Open the app window and use the **설정** section:
 
 - `자동 탐색 다시 실행`
 - `CrossOver wine 선택…`
@@ -111,10 +113,14 @@ export PRAGMATA_TRAINER_TOOLS="$(pwd)/TrainerTools/win_mem_probe"
 
 1. Start PRAGMATA through CrossOver/Steam first.
 2. Launch this app.
-3. Click the `PRAGMATA` menu bar item.
-4. Run `경로/실행 상태 확인`.
-5. Use scan actions first when unsure.
-6. Use write actions deliberately.
+3. Click `준비 상태 확인`.
+4. Wait for the app to show one of these states:
+   - `설정 필요`: fix paths in `설정…`.
+   - `게임 미실행`: launch PRAGMATA and enter title/gameplay.
+   - `게임 감지됨, 적용 대상 확인 필요`: enter gameplay/inventory and run the check again.
+   - `적용 가능`: `값 적용…` is enabled.
+5. Click `값 적용…` to apply ammo and Luna Filament values.
+6. Use `값 원복…` to restore supported values.
 
 The app writes its last captured action log to the PRAGMATA game folder when available. If the game folder is not found, it writes to:
 
