@@ -26,7 +26,6 @@ public struct PathDiagnostic: Equatable, Sendable {
     }
 }
 
-
 public enum TrainerReadinessState: Equatable, Sendable {
     case needsSetup
     case gameNotRunning
@@ -66,17 +65,17 @@ public struct TrainerReadinessReport: Equatable, Sendable {
 
     public static func setup(paths: TrainerPaths, fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> TrainerReadinessReport {
         let wineOK = fileExists(paths.wine)
-        let gameRootOK = fileExists(paths.gameRoot)
+        let bottleOK = !paths.bottleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let toolsOK = fileExists(paths.trainer) && fileExists(paths.lunaPatch) && fileExists(paths.resourceProbe)
         let checks = [
             TrainerReadinessCheck(title: "CrossOver wine", status: wineOK ? .passed : .failed, detail: paths.wine.path),
-            TrainerReadinessCheck(title: "PRAGMATA folder", status: gameRootOK ? .passed : .failed, detail: paths.gameRoot.path),
-            TrainerReadinessCheck(title: "Trainer tools", status: toolsOK ? .passed : .failed, detail: paths.trainer.deletingLastPathComponent().path),
+            TrainerReadinessCheck(title: "Bottle", status: bottleOK ? .passed : .failed, detail: paths.bottleName),
+            TrainerReadinessCheck(title: "Trainer tools", status: toolsOK ? .passed : .failed, detail: paths.trainerToolRoot.path),
             TrainerReadinessCheck(title: "Game process", status: .pending, detail: "Run readiness check to detect PRAGMATA.exe"),
             TrainerReadinessCheck(title: "Memory access", status: .pending, detail: "Run readiness check to verify OpenProcess"),
             TrainerReadinessCheck(title: "Apply targets", status: .pending, detail: "Run readiness check to scan ammo and Luna Filament")
         ]
-        return TrainerReadinessReport(state: (wineOK && gameRootOK && toolsOK) ? .gameNotRunning : .needsSetup, checks: checks)
+        return TrainerReadinessReport(state: (wineOK && bottleOK && toolsOK) ? .gameNotRunning : .needsSetup, checks: checks)
     }
 
     public static func classifyProbeOutputs(setupReport: TrainerReadinessReport, ammoOutput: String, lunaOutput: String) -> TrainerReadinessReport {
@@ -131,12 +130,10 @@ public struct TrainerReadinessReport: Equatable, Sendable {
 public struct TrainerUserConfig: Codable, Equatable, Sendable {
     public var winePath: String?
     public var bottleName: String?
-    public var gameRootPath: String?
 
-    public init(winePath: String? = nil, bottleName: String? = nil, gameRootPath: String? = nil) {
+    public init(winePath: String? = nil, bottleName: String? = nil) {
         self.winePath = winePath?.nilIfEmpty
         self.bottleName = bottleName?.nilIfEmpty
-        self.gameRootPath = gameRootPath?.nilIfEmpty
     }
 }
 
@@ -168,35 +165,29 @@ public enum TrainerConfigStore {
 public struct TrainerPaths: Equatable, Sendable {
     public let wine: URL
     public let bottleName: String
+    public let trainerToolRoot: URL
     public let trainer: URL
     public let lunaPatch: URL
     public let resourceProbe: URL
-    public let gameRoot: URL
-    public let applyScript: URL
-    public let restoreScript: URL
     public let menubarLastLog: URL
     public let configURL: URL
 
     public init(
         wine: URL,
         bottleName: String,
+        trainerToolRoot: URL,
         trainer: URL,
         lunaPatch: URL,
         resourceProbe: URL,
-        gameRoot: URL,
-        applyScript: URL,
-        restoreScript: URL,
         menubarLastLog: URL,
         configURL: URL
     ) {
         self.wine = wine
         self.bottleName = bottleName
+        self.trainerToolRoot = trainerToolRoot
         self.trainer = trainer
         self.lunaPatch = lunaPatch
         self.resourceProbe = resourceProbe
-        self.gameRoot = gameRoot
-        self.applyScript = applyScript
-        self.restoreScript = restoreScript
         self.menubarLastLog = menubarLastLog
         self.configURL = configURL
     }
@@ -212,70 +203,39 @@ public struct TrainerPaths: Equatable, Sendable {
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         crossoverAppCandidates: [URL]? = nil,
-        bottleRoots: [URL]? = nil,
         userConfig: TrainerUserConfig? = nil,
         workingDirectory: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
     ) -> TrainerPaths {
         let configURL = TrainerConfigStore.defaultConfigURL(homeDirectory: homeDirectory)
-        let requestedBottleName = userConfig?.bottleName ?? environment["PRAGMATA_CROSSOVER_BOTTLE"]?.nilIfEmpty ?? "Steam"
-        let roots = bottleRoots ?? defaultBottleRoots(homeDirectory: homeDirectory, environment: environment)
-        let detectedInstall = findPragmataInstall(bottleRoots: roots, preferredBottleName: requestedBottleName)
-
-        let gameRoot = userConfig?.gameRootPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? environment["PRAGMATA_GAME_ROOT"]?.nilIfEmpty.map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? detectedInstall?.gameRoot
-            ?? fallbackGameRoot(homeDirectory: homeDirectory, bottleRoots: roots, bottleName: requestedBottleName)
         let bottleName = userConfig?.bottleName
             ?? environment["PRAGMATA_CROSSOVER_BOTTLE"]?.nilIfEmpty
-            ?? detectedInstall?.bottleName
-            ?? requestedBottleName
-
-        let probeRoot = findTrainerToolRoot(
-            resourceRoot: resourceRoot,
-            workingDirectory: workingDirectory,
-            environment: environment
-        )
+            ?? "Steam"
+        let trainerToolRoot = findTrainerToolRoot(resourceRoot: resourceRoot, workingDirectory: workingDirectory)
         let wine = userConfig?.winePath.map { URL(fileURLWithPath: $0) }
             ?? environment["PRAGMATA_CROSSOVER_WINE"]?.nilIfEmpty.map { URL(fileURLWithPath: $0) }
-            ?? findWine(
-                homeDirectory: homeDirectory,
-                environment: environment,
-                crossoverAppCandidates: crossoverAppCandidates
-            )
-
-        let logDirectory = FileManager.default.fileExists(atPath: gameRoot.path)
-            ? gameRoot
-            : appSupportDirectory(homeDirectory: homeDirectory)
+            ?? findWine(homeDirectory: homeDirectory, environment: environment, crossoverAppCandidates: crossoverAppCandidates)
+        let log = appSupportDirectory(homeDirectory: homeDirectory).appendingPathComponent("_codex_pragmata_menubar_last.log")
 
         return TrainerPaths(
             wine: wine,
             bottleName: bottleName,
-            trainer: probeRoot.appendingPathComponent("pragmata_win_trainer.exe"),
-            lunaPatch: probeRoot.appendingPathComponent("pragmata_luna_patch.exe"),
-            resourceProbe: probeRoot.appendingPathComponent("pragmata_resource_probe.exe"),
-            gameRoot: gameRoot,
-            applyScript: gameRoot.appendingPathComponent("_codex_apply_pragmata_trainer.command"),
-            restoreScript: gameRoot.appendingPathComponent("_codex_restore_pragmata_trainer.command"),
-            menubarLastLog: logDirectory.appendingPathComponent("_codex_pragmata_menubar_last.log"),
+            trainerToolRoot: trainerToolRoot,
+            trainer: trainerToolRoot.appendingPathComponent("pragmata_win_trainer.exe"),
+            lunaPatch: trainerToolRoot.appendingPathComponent("pragmata_luna_patch.exe"),
+            resourceProbe: trainerToolRoot.appendingPathComponent("pragmata_resource_probe.exe"),
+            menubarLastLog: log,
             configURL: configURL
         )
     }
 
     public var candidateLogs: [URL] {
-        [
-            menubarLastLog,
-            gameRoot.appendingPathComponent("_codex_pragmata_oneclick_apply.log"),
-            gameRoot.appendingPathComponent("_codex_pragmata_oneclick_restore.log"),
-            gameRoot.appendingPathComponent("_codex_pragmata_luna_patch_9999.txt"),
-            gameRoot.appendingPathComponent("_codex_pragmata_luna_patch_app.log"),
-            gameRoot.appendingPathComponent("_codex_pragmata_resource_pairs_nonzero_app.log")
-        ]
+        [menubarLastLog]
     }
 
     public var diagnostics: [PathDiagnostic] {
         [
             PathDiagnostic(label: "CrossOver wine", url: wine, exists: fileExists(wine)),
-            PathDiagnostic(label: "PRAGMATA game folder", url: gameRoot, exists: fileExists(gameRoot)),
+            PathDiagnostic(label: "Trainer tools", url: trainerToolRoot, exists: containsRequiredTrainerTools(trainerToolRoot)),
             PathDiagnostic(label: "Ammo trainer", url: trainer, exists: fileExists(trainer)),
             PathDiagnostic(label: "Luna filament patcher", url: lunaPatch, exists: fileExists(lunaPatch)),
             PathDiagnostic(label: "Resource probe", url: resourceProbe, exists: fileExists(resourceProbe)),
@@ -302,20 +262,22 @@ public struct TrainerPaths: Equatable, Sendable {
         FileManager.default.fileExists(atPath: url.path)
     }
 
-
-    private static func findTrainerToolRoot(resourceRoot: URL?, workingDirectory: URL, environment: [String: String]) -> URL {
+    private static func findTrainerToolRoot(resourceRoot: URL?, workingDirectory: URL) -> URL {
         let candidates: [URL?] = [
             resourceRoot?.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true),
-            environment["PRAGMATA_TRAINER_TOOLS"]?.nilIfEmpty.map { URL(fileURLWithPath: $0, isDirectory: true) },
-            workingDirectory.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true),
-            workingDirectory.appendingPathComponent("_codex_mod_analysis_current/win_mem_probe", isDirectory: true)
+            workingDirectory.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true)
         ]
         for candidate in candidates.compactMap({ $0 }) {
             if containsRequiredTrainerTools(candidate) {
                 return candidate
             }
         }
-        return workingDirectory.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true)
+        return resourceRoot?.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true)
+            ?? workingDirectory.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true)
+    }
+
+    private static func defaultWine() -> URL {
+        URL(fileURLWithPath: "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine")
     }
 
     private static func findWine(homeDirectory: URL, environment: [String: String], crossoverAppCandidates: [URL]?) -> URL {
@@ -326,7 +288,7 @@ public struct TrainerPaths: Equatable, Sendable {
                 return wine
             }
         }
-        return wineURL(forCrossOverApp: URL(fileURLWithPath: "/Applications/CrossOver.app", isDirectory: true))
+        return defaultWine()
     }
 
     private static func wineURL(forCrossOverApp app: URL) -> URL {
@@ -344,18 +306,6 @@ public struct TrainerPaths: Equatable, Sendable {
         return uniqueURLs(candidates)
     }
 
-    private static func defaultBottleRoots(homeDirectory: URL, environment: [String: String]) -> [URL] {
-        var roots: [URL] = []
-        for key in ["PRAGMATA_CROSSOVER_BOTTLES_DIR", "PRAGMATA_BOTTLES_DIR"] {
-            if let path = environment[key]?.nilIfEmpty {
-                roots.append(URL(fileURLWithPath: path, isDirectory: true))
-            }
-        }
-        roots.append(homeDirectory.appendingPathComponent("Library/Application Support/CrossOver/Bottles", isDirectory: true))
-        roots.append(contentsOf: volumeChildren(named: "Bottles"))
-        return uniqueURLs(roots)
-    }
-
     private static func volumeChildren(named relativePath: String) -> [URL] {
         let volumes = URL(fileURLWithPath: "/Volumes", isDirectory: true)
         guard let entries = try? FileManager.default.contentsOfDirectory(at: volumes, includingPropertiesForKeys: [.isDirectoryKey]) else {
@@ -364,47 +314,8 @@ public struct TrainerPaths: Equatable, Sendable {
         return entries.map { $0.appendingPathComponent(relativePath, isDirectory: true) }
     }
 
-    private static func findPragmataInstall(bottleRoots: [URL], preferredBottleName: String) -> (bottleName: String, gameRoot: URL)? {
-        let preferred = bottleRoots.compactMap { findPragmata(in: $0, bottleName: preferredBottleName) }
-        if let first = preferred.first { return first }
-
-        for root in bottleRoots {
-            guard let bottles = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else { continue }
-            for bottle in bottles.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                guard let found = findPragmata(in: root, bottleName: bottle.lastPathComponent) else { continue }
-                return found
-            }
-        }
-        return nil
-    }
-
-    private static func findPragmata(in bottleRoot: URL, bottleName: String) -> (bottleName: String, gameRoot: URL)? {
-        let bottle = bottleRoot.appendingPathComponent(bottleName, isDirectory: true)
-        for programFiles in ["Program Files (x86)", "Program Files"] {
-            let gameRoot = bottle.appendingPathComponent("drive_c/\(programFiles)/Steam/steamapps/common/PRAGMATA", isDirectory: true)
-            if FileManager.default.fileExists(atPath: gameRoot.path) {
-                return (bottleName, gameRoot)
-            }
-        }
-        return nil
-    }
-
-    private static func fallbackGameRoot(homeDirectory: URL, bottleRoots: [URL], bottleName: String) -> URL {
-        let root = bottleRoots.first ?? homeDirectory.appendingPathComponent("Library/Application Support/CrossOver/Bottles", isDirectory: true)
-        return root.appendingPathComponent("\(bottleName)/drive_c/Program Files (x86)/Steam/steamapps/common/PRAGMATA", isDirectory: true)
-    }
-
     private static func appSupportDirectory(homeDirectory: URL) -> URL {
         homeDirectory.appendingPathComponent("Library/Application Support/PragmataTrainerMenuBar", isDirectory: true)
-    }
-
-    private static func containsRequiredTrainerTools(_ root: URL) -> Bool {
-        let required = [
-            "pragmata_win_trainer.exe",
-            "pragmata_luna_patch.exe",
-            "pragmata_resource_probe.exe"
-        ]
-        return required.allSatisfy { FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) }
     }
 
     private static func uniqueURLs(_ urls: [URL]) -> [URL] {
@@ -417,6 +328,18 @@ public struct TrainerPaths: Equatable, Sendable {
             }
         }
         return result
+    }
+}
+
+private let requiredTrainerToolNames = [
+    "pragmata_win_trainer.exe",
+    "pragmata_luna_patch.exe",
+    "pragmata_resource_probe.exe"
+]
+
+private func containsRequiredTrainerTools(_ root: URL) -> Bool {
+    requiredTrainerToolNames.allSatisfy {
+        FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path)
     }
 }
 
@@ -506,7 +429,7 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
         TrainerCommand(
             executable: paths.wine,
             arguments: ["--bottle", paths.bottleName, "--", executable.path] + arguments,
-            workingDirectory: FileManager.default.fileExists(atPath: paths.gameRoot.path) ? paths.gameRoot : nil,
+            workingDirectory: nil,
             captureLog: paths.menubarLastLog
         )
     }

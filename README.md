@@ -1,6 +1,6 @@
 # PRAGMATA Trainer
 
-Small macOS window app for PRAGMATA trainer tools on **CrossOver + Steam**.
+Small macOS window app that runs bundled Windows-side PRAGMATA trainer tools inside a selected **CrossOver bottle**.
 The repository includes the Windows trainer sources, binaries, symbols, and manifest under `TrainerTools/win_mem_probe`.
 
 > Use only for your own offline/single-player game session. The tool does not install REFramework, DLL proxies, loose `natives`, or patch PAK files.
@@ -8,18 +8,34 @@ The repository includes the Windows trainer sources, binaries, symbols, and mani
 ## Requirements
 
 - macOS
-- CrossOver with a Steam bottle
-- PRAGMATA installed through Steam inside that CrossOver bottle
+- CrossOver
+- A CrossOver bottle where PRAGMATA is already running
 - PRAGMATA running before you execute memory patch actions
+
+## Required app configuration
+
+The app only needs the information required to run the bundled trainer executables in the same CrossOver bottle as PRAGMATA:
+
+1. `winePath`: the CrossOver `wine` executable
+2. `bottleName`: the CrossOver bottle name, defaulting to `Steam`
+
+The app does **not** need:
+
+- the `PRAGMATA.exe` file path
+- the PRAGMATA Steam install folder
+- the bottle root folder
+- the Windows `drive_c` path
+- an installed copy of the trainer tools inside the game folder
+
+The Windows trainer processes find the running game process by the process name `PRAGMATA.exe`.
 
 ## What it does
 
-- Runs the bundled Windows-side ammo trainer inside the selected CrossOver bottle.
+- Runs the bundled Windows-side ammo trainer inside the configured CrossOver bottle.
 - Runs the bundled Luna Filament patcher/restore/scan commands.
 - Runs read-only ammo/resource scans.
-- Opens the latest trainer log and the PRAGMATA game folder.
-- Auto-detects common CrossOver, bottle, Steam, and PRAGMATA paths.
-- Lets you manually configure paths when auto-detection is not enough.
+- Opens the latest trainer log.
+- Installs the macOS window app to `~/Applications` by default.
 
 > 강화 부품 is not included in the default apply flow. Its current value `1` produces too many memory candidates and had a prior false-candidate write, so it stays out until a stable changed-value scan confirms the address structure.
 
@@ -27,6 +43,7 @@ The repository includes the Windows trainer sources, binaries, symbols, and mani
 
 - It does not install REFramework, `dinput8.dll`, patch PAKs, or loose `natives` files.
 - It does not auto-patch anything on launch.
+- It does not search for or require the PRAGMATA game folder.
 - It includes the experimental upgrade-part patch binaries for transparency, but default apply/restore actions exclude them until a stable changed-value scan confirms the address structure.
 
 ## Build and launch
@@ -49,34 +66,40 @@ and includes bundled trainer tools at:
 dist/PragmataTrainerMenuBar.app/Contents/Resources/TrainerTools/win_mem_probe
 ```
 
-## Auto-detection
+## Install the app
 
-On launch, the app tries to find:
+Install the built window app to `~/Applications`:
 
-1. CrossOver wine executable
-   - `/Applications/CrossOver.app`
-   - `~/Applications/CrossOver.app`
-   - `/Volumes/*/Applications/CrossOver.app`
-2. CrossOver bottle roots
-   - `~/Library/Application Support/CrossOver/Bottles`
-   - `/Volumes/*/Bottles`
-3. PRAGMATA Steam install folders inside a bottle
-   - `drive_c/Program Files (x86)/Steam/steamapps/common/PRAGMATA`
-   - `drive_c/Program Files/Steam/steamapps/common/PRAGMATA`
-4. Bundled trainer tools
-   - app bundle `Contents/Resources/TrainerTools/win_mem_probe`
-   - repository `TrainerTools/win_mem_probe`
+```bash
+./script/build_and_run.sh --install
+```
 
-The default bottle name is `Steam`, but if PRAGMATA is found inside another bottle folder, that bottle name can be used.
+Install somewhere else by setting `PRAGMATA_MENUBAR_INSTALL_DIR`:
+
+```bash
+PRAGMATA_MENUBAR_INSTALL_DIR=/Applications ./script/build_and_run.sh --install
+```
+
+Verify the installed app launches:
+
+```bash
+./script/build_and_run.sh --install --verify
+```
+
+## Focused auto-detection
+
+The app may auto-detect the CrossOver `wine` executable because `winePath` is required to run the bundled trainer tools. Detection is intentionally limited to CrossOver app locations such as `/Applications/CrossOver.app`, `~/Applications/CrossOver.app`, `/Volumes/*/Applications/CrossOver.app`, or `PRAGMATA_CROSSOVER_APP`.
+
+The app does not auto-detect PRAGMATA install folders, bottle roots, Steam folders, `drive_c`, or `PRAGMATA.exe` paths because those are not required for this trainer.
 
 ## Manual configuration
 
 Open the app window and click `설정…`. The settings dialog only exposes these choices:
 
-- `자동 탐색`: rerun path discovery.
-- `PRAGMATA 폴더`: choose the Steam `steamapps/common/PRAGMATA` folder.
-- `CrossOver wine`: choose the CrossOver `wine` executable.
-- `취소`: close the dialog without changing paths.
+- `Wine 자동 탐색`: clear the saved Wine path and rerun focused CrossOver wine detection.
+- `Wine 선택`: choose the CrossOver `wine` executable manually.
+- `Bottle 이름`: enter the CrossOver bottle name where PRAGMATA is running.
+- `취소`: close the dialog without changing settings.
 
 The config file is stored at:
 
@@ -89,38 +112,40 @@ Example config:
 ```json
 {
   "bottleName" : "Steam",
-  "gameRootPath" : "/Users/you/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/PRAGMATA",
   "winePath" : "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine"
 }
 ```
 
 ## Environment variable overrides
 
-Advanced users can override discovery before launching the app:
+Advanced users can provide the same required runtime information before launching the app:
 
 ```bash
 export PRAGMATA_CROSSOVER_WINE="/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine"
-export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
-export PRAGMATA_CROSSOVER_BOTTLES_DIR="$HOME/Library/Application Support/CrossOver/Bottles"
 export PRAGMATA_CROSSOVER_BOTTLE="Steam"
-export PRAGMATA_GAME_ROOT="$HOME/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/PRAGMATA"
-export PRAGMATA_TRAINER_TOOLS="$(pwd)/TrainerTools/win_mem_probe"
+```
+
+If only the CrossOver app path is known, the app can derive the required Wine path from:
+
+```bash
+export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
 ```
 
 ## Usage
 
 1. Start PRAGMATA through CrossOver/Steam first.
 2. Launch this app.
-3. Click `준비 상태 확인`.
-4. Wait for the app to show one of these states:
-   - `설정 필요`: fix paths in `설정…`.
+3. Click `설정…` if focused Wine auto-detection did not find the right Wine path or if the bottle name needs adjustment.
+4. Click `준비 상태 확인`.
+5. Wait for the app to show one of these states:
+   - `설정 필요`: fix `winePath` or `bottleName` in `설정…`.
    - `게임 미실행`: launch PRAGMATA and enter title/gameplay.
    - `게임 감지됨, 적용 대상 확인 필요`: enter gameplay/inventory and run the check again.
    - `적용 가능`: `값 적용…` is enabled.
-5. Click `값 적용…` to apply ammo and Luna Filament values.
-6. Use `값 원복…` to restore supported values.
+6. Click `값 적용…` to apply ammo and Luna Filament values.
+7. Use `값 원복…` to restore supported values.
 
-The app writes its last captured action log to the PRAGMATA game folder when available. If the game folder is not found, it writes to:
+The app writes its last captured action log to:
 
 ```text
 ~/Library/Application Support/PragmataTrainerMenuBar/_codex_pragmata_menubar_last.log
@@ -130,7 +155,7 @@ The app writes its last captured action log to the PRAGMATA game folder when ava
 
 The main window exposes the normal app controls directly:
 
-- `준비 상태 확인`: refresh path, process, and apply-readiness checks.
+- `준비 상태 확인`: refresh Wine, bottle, bundled tools, process, and apply-readiness checks.
 - `값 적용…`: after an `적용 가능` readiness result, confirm and apply the supported ammo and Luna Filament values.
 - `값 원복…`: confirm and restore the supported values.
 - `마지막 로그 열기`: open the latest captured trainer log.
@@ -143,4 +168,5 @@ Individual ammo, Luna Filament, and resource-scan commands are internal implemen
 ```bash
 swift test
 ./script/build_and_run.sh --verify
+PRAGMATA_MENUBAR_INSTALL_DIR="$(mktemp -d)" ./script/build_and_run.sh --install
 ```

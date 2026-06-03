@@ -14,6 +14,12 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
+INSTALL_DIR="${PRAGMATA_MENUBAR_INSTALL_DIR:-$HOME/Applications}"
+INSTALLED_APP="$INSTALL_DIR/$APP_NAME.app"
+
+usage() {
+  echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|--install [--verify]]" >&2
+}
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
@@ -54,6 +60,13 @@ open_app() {
   /usr/bin/open -n "$APP_BUNDLE"
 }
 
+install_app() {
+  mkdir -p "$INSTALL_DIR"
+  rm -rf "$INSTALLED_APP"
+  /usr/bin/ditto "$APP_BUNDLE" "$INSTALLED_APP"
+  echo "$APP_NAME installed: $INSTALLED_APP"
+}
+
 case "$MODE" in
   run)
     open_app
@@ -79,8 +92,26 @@ case "$MODE" in
     fi
     echo "$APP_NAME launched: $APP_BUNDLE"
     ;;
+  --install|install)
+    case "${2:-}" in
+      "")
+        install_app
+        ;;
+      --verify|verify)
+        install_app
+        /usr/bin/open -n "$INSTALLED_APP"
+        sleep 1
+        pgrep -x "$APP_NAME" >/dev/null
+        echo "$APP_NAME launched: $INSTALLED_APP"
+        ;;
+      *)
+        usage
+        exit 2
+        ;;
+    esac
+    ;;
   *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2
+    usage
     exit 2
     ;;
 esac

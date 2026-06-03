@@ -215,7 +215,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private func statusText(for report: TrainerReadinessReport) -> String {
         switch report.state {
         case .needsSetup:
-            return "설정이 필요합니다. 설정…에서 경로를 확인하세요."
+            return "설정이 필요합니다. Wine 경로와 bottle 이름을 확인하세요."
         case .gameNotRunning:
             return "PRAGMATA.exe를 찾지 못했습니다. 게임을 실행한 뒤 다시 확인하세요."
         case .gameDetected:
@@ -323,102 +323,28 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         let alert = NSAlert()
         alert.messageText = "설정"
-        alert.informativeText = "필요한 경로만 간단히 조정합니다."
-        alert.addButton(withTitle: "자동 탐색")
-        alert.addButton(withTitle: "PRAGMATA 폴더")
-        alert.addButton(withTitle: "CrossOver wine")
+        alert.informativeText = "이 trainer에 필요한 정보만 설정합니다. PRAGMATA 폴더나 PRAGMATA.exe 위치는 필요하지 않습니다."
+        alert.addButton(withTitle: "Wine 자동 탐색")
+        alert.addButton(withTitle: "Wine 선택")
+        alert.addButton(withTitle: "Bottle 이름")
         alert.addButton(withTitle: "취소")
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            reloadAutoDetectedPaths()
+            autoDetectWine()
         case .alertSecondButtonReturn:
-            chooseGameFolder()
-        case .alertThirdButtonReturn:
             chooseWine()
+        case .alertThirdButtonReturn:
+            chooseBottleName()
         default:
             break
         }
     }
 
-    private func installTrainerTools() {
-        guard FileManager.default.fileExists(atPath: paths.gameRoot.path) else {
-            showError(
-                title: "PRAGMATA 폴더를 찾지 못했습니다",
-                message: "먼저 설정에서 PRAGMATA 설치 폴더를 선택하세요.\n\n현재 경로:\n\(paths.gameRoot.path)"
-            )
-            return
+    private func autoDetectWine() {
+        updateConfig { config in
+            config.winePath = nil
         }
-
-        let destination = paths.installedTrainerToolRoot
-        let exists = FileManager.default.fileExists(atPath: destination.path)
-        let alert = NSAlert()
-        alert.messageText = exists ? "트레이너 도구를 교체할까요?" : "트레이너 도구를 설치할까요?"
-        alert.informativeText = """
-        원본:
-        \(paths.packagedTrainerToolRoot.path)
-
-        대상:
-        \(destination.path)
-        """
-        alert.addButton(withTitle: exists ? "교체" : "설치")
-        alert.addButton(withTitle: "취소")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        do {
-            let result = try TrainerToolInstaller.install(from: paths.packagedTrainerToolRoot, to: destination)
-            paths = TrainerPaths.liveDefaults()
-            render(report: TrainerReadinessReport.setup(paths: paths))
-            showInfo(
-                title: "트레이너 도구 설치 완료",
-                message: "설치 위치:\n\(result.destinationRoot.path)"
-            )
-        } catch {
-            showError(title: "트레이너 도구 설치 실패", message: installErrorMessage(error))
-        }
-    }
-
-    private func openInstalledTrainerTools() {
-        guard FileManager.default.fileExists(atPath: paths.installedTrainerToolRoot.path) else {
-            showError(
-                title: "설치된 트레이너 도구가 없습니다",
-                message: "먼저 트레이너 도구 설치를 실행하세요.\n\n예상 위치:\n\(paths.installedTrainerToolRoot.path)"
-            )
-            return
-        }
-        NSWorkspace.shared.open(paths.installedTrainerToolRoot)
-    }
-
-    private func removeInstalledTrainerTools() {
-        let destination = paths.installedTrainerToolRoot
-        guard FileManager.default.fileExists(atPath: destination.path) else {
-            showInfo(
-                title: "제거할 트레이너 도구가 없습니다",
-                message: "예상 위치:\n\(destination.path)"
-            )
-            return
-        }
-
-        let alert = NSAlert()
-        alert.messageText = "설치된 트레이너 도구를 제거할까요?"
-        alert.informativeText = destination.path
-        alert.addButton(withTitle: "제거")
-        alert.addButton(withTitle: "취소")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        do {
-            try TrainerToolInstaller.removeInstalledTools(at: destination)
-            paths = TrainerPaths.liveDefaults()
-            render(report: TrainerReadinessReport.setup(paths: paths))
-            showInfo(title: "트레이너 도구 제거 완료", message: destination.path)
-        } catch {
-            showError(title: "트레이너 도구 제거 실패", message: error.localizedDescription)
-        }
-    }
-
-    private func reloadAutoDetectedPaths() {
-        paths = TrainerPaths.liveDefaults()
-        render(report: TrainerReadinessReport.setup(paths: paths))
     }
 
     private func chooseWine() {
@@ -435,18 +361,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func chooseGameFolder() {
-        let panel = NSOpenPanel()
-        panel.title = "PRAGMATA 설치 폴더 선택"
-        panel.message = "Steam steamapps/common/PRAGMATA 폴더를 선택하세요."
-        panel.prompt = "선택"
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = paths.gameRoot
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+    private func chooseBottleName() {
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        input.stringValue = paths.bottleName
+
+        let alert = NSAlert()
+        alert.messageText = "Bottle 이름"
+        alert.informativeText = "PRAGMATA가 실행되는 CrossOver bottle 이름만 입력하세요. 기본값은 Steam입니다."
+        alert.accessoryView = input
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
         updateConfig { config in
-            config.gameRootPath = url.path
+            config.bottleName = input.stringValue
         }
     }
 
@@ -476,17 +404,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = message
         alert.addButton(withTitle: "확인")
         alert.runModal()
-    }
-
-    private func installErrorMessage(_ error: Error) -> String {
-        switch error {
-        case TrainerToolInstaller.InstallError.missingRequiredTools(let root):
-            return "원본 트레이너 도구가 불완전합니다.\n\n\(root.path)"
-        case TrainerToolInstaller.InstallError.sourceEqualsDestination(let root):
-            return "원본과 대상 위치가 같습니다.\n\n\(root.path)"
-        default:
-            return error.localizedDescription
-        }
     }
 
     @objc private func openLastLog() {

@@ -19,11 +19,11 @@ static const ResourceValue RESOURCE_VALUES[] = {
     {"lunum", 0},
     {"cabin_coin", 0},
     {"upgrade_part", 1},
-    {"luna_filament", 9999},
+    {"luna_filament", 10150},
 };
 static const SIZE_T RESOURCE_VALUE_COUNT = sizeof(RESOURCE_VALUES) / sizeof(RESOURCE_VALUES[0]);
 
-static const int RESOURCE_VECTOR[] = { 0, 0, 1, 9999 };
+static const int RESOURCE_VECTOR[] = { 0, 0, 1, 10150 };
 static const SIZE_T RESOURCE_VECTOR_COUNT = sizeof(RESOURCE_VECTOR) / sizeof(RESOURCE_VECTOR[0]);
 
 typedef struct {
@@ -36,7 +36,7 @@ static const ResourceHash RESOURCE_HASHES[] = {
     {"lunum_candidate", 187746965u, 0},
     {"cabin_coin_candidate", 2107318115u, 0},
     {"upgrade_part_candidate", 701076331u, 1},
-    {"luna_filament_candidate", 2227368435u, 9999},
+    {"luna_filament_candidate", 2227368435u, 10150},
 };
 static const SIZE_T RESOURCE_HASH_COUNT = sizeof(RESOURCE_HASHES) / sizeof(RESOURCE_HASHES[0]);
 

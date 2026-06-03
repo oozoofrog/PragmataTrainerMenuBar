@@ -8,9 +8,9 @@
 #include <stdlib.h>
 
 static const uint32_t LUNA_FILAMENT_HASH = 2227368435u;
-static const int OLD_VALUE = 123;
+static const int OLD_VALUE = 10150;
 static const int NEW_VALUE = 9999;
-static const int RESTORE_VALUE = 123;
+static const int RESTORE_VALUE = 10150;
 
 static int ieq_ascii_wide_ascii(const WCHAR* w, const char* a) {
     while (*w && *a) {
