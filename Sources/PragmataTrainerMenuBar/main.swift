@@ -5,6 +5,7 @@ import PragmataTrainerCore
 private struct ProcessRunResult: Sendable {
     let exitCode: Int32
     let logURL: URL
+    let output: String
     let outputPreview: String
 
     var succeeded: Bool { exitCode == 0 }
@@ -62,6 +63,7 @@ private enum TrainerProcessRunner {
         return ProcessRunResult(
             exitCode: exitCode,
             logURL: command.captureLog,
+            output: capturedOutput,
             outputPreview: Self.preview(capturedOutput)
         )
     }
@@ -102,131 +104,324 @@ private enum TrainerProcessRunner {
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var paths = TrainerPaths.liveDefaults()
-    private var statusItem: NSStatusItem?
-    private var currentStatus = "준비됨"
+    private var currentReadiness: TrainerReadinessReport?
     private var isRunningAction = false
 
+    private var window: NSWindow?
+    private let statusLabel = NSTextField(labelWithString: "준비 상태를 확인하세요")
+    private let checklistStack = NSStackView()
+    private let checkButton = NSButton(title: "준비 상태 확인", target: nil, action: #selector(checkReadiness))
+    private let applyButton = NSButton(title: "값 적용…", target: nil, action: #selector(applyValues))
+    private let restoreButton = NSButton(title: "값 원복…", target: nil, action: #selector(restoreValues))
+    private let logButton = NSButton(title: "마지막 로그 열기", target: nil, action: #selector(openLastLog))
+    private let settingsButton = NSButton(title: "설정…", target: nil, action: #selector(openSettings))
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem?.button?.title = "PRAGMATA"
-        rebuildMenu()
+        NSApp.setActivationPolicy(.regular)
+        buildWindow()
+        render(report: TrainerReadinessReport.setup(paths: paths))
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func rebuildMenu() {
-        let menu = NSMenu()
-        menu.addItem(disabledItem("상태: \(currentStatus)"))
-        menu.addItem(NSMenuItem.separator())
+    private func buildWindow() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "PRAGMATA Trainer"
+        window.center()
 
-        menu.addItem(disabledItem("쓰기 작업"))
-        addAction(.applyInfiniteAmmo, to: menu)
-        addAction(.patchLunaFilament, to: menu)
-        addAction(.restoreAmmo, to: menu)
-        addAction(.restoreLunaFilament, to: menu)
+        let contentView = NSView()
+        contentView.translatesAutoresizingMaskIntoConstraints = false
 
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(disabledItem("읽기/진단"))
-        addAction(.scanAmmo, to: menu)
-        addAction(.scanLunaFilament, to: menu)
-        addAction(.scanResourcePairsNonzero, to: menu)
+        statusLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        statusLabel.lineBreakMode = .byWordWrapping
+        statusLabel.maximumNumberOfLines = 0
 
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(disabledItem("설정"))
-        menu.addItem(menuItem("자동 탐색 다시 실행", action: #selector(reloadAutoDetectedPaths)))
-        menu.addItem(menuItem("CrossOver wine 선택…", action: #selector(chooseWine)))
-        menu.addItem(menuItem("PRAGMATA 폴더 선택…", action: #selector(chooseGameFolder)))
-        menu.addItem(menuItem("Bottle 이름 설정…", action: #selector(setBottleName)))
-        menu.addItem(menuItem("설정 파일 위치 열기", action: #selector(openConfigLocation)))
-        menu.addItem(menuItem("설정 초기화", action: #selector(resetConfig)))
+        checklistStack.orientation = .vertical
+        checklistStack.alignment = .leading
+        checklistStack.spacing = 8
 
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(menuItem("경로/실행 상태 확인", action: #selector(checkStatus)))
-        menu.addItem(menuItem("마지막 로그 열기", action: #selector(openLastLog)))
-        menu.addItem(menuItem("게임 폴더 열기", action: #selector(openGameFolder)))
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(menuItem("종료", action: #selector(quit)))
+        let buttonStack = NSStackView(views: [checkButton, applyButton, restoreButton, logButton, settingsButton])
+        buttonStack.orientation = .horizontal
+        buttonStack.alignment = .centerY
+        buttonStack.spacing = 8
+        buttonStack.distribution = .fillProportionally
 
-        statusItem?.menu = menu
+        for button in [checkButton, applyButton, restoreButton, logButton, settingsButton] {
+            button.target = self
+        }
+
+        let rootStack = NSStackView(views: [statusLabel, checklistStack, buttonStack])
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        rootStack.orientation = .vertical
+        rootStack.alignment = .leading
+        rootStack.spacing = 16
+        rootStack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+
+        contentView.addSubview(rootStack)
+        window.contentView = contentView
+        NSLayoutConstraint.activate([
+            rootStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            rootStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            rootStack.topAnchor.constraint(equalTo: contentView.topAnchor),
+            rootStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
+            checklistStack.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            statusLabel.widthAnchor.constraint(equalTo: rootStack.widthAnchor)
+        ])
+
+        self.window = window
     }
 
-    private func addAction(_ action: TrainerAction, to menu: NSMenu) {
-        let suffix = action.isWriteAction ? "…" : ""
-        let item = menuItem(action.title + suffix, action: #selector(runTrainerAction(_:)))
-        item.representedObject = action.rawValue
-        item.isEnabled = !isRunningAction
-        menu.addItem(item)
+    private func render(report: TrainerReadinessReport) {
+        currentReadiness = report
+        statusLabel.stringValue = statusText(for: report)
+
+        for view in checklistStack.arrangedSubviews {
+            checklistStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+
+        for check in report.checks {
+            checklistStack.addArrangedSubview(checkRow(for: check))
+        }
+
+        checkButton.isEnabled = !isRunningAction
+        applyButton.isEnabled = report.state == .applyReady && !isRunningAction
+        restoreButton.isEnabled = !isRunningAction
+        settingsButton.isEnabled = !isRunningAction
     }
 
-    private func menuItem(_ title: String, action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
+    private func checkRow(for check: TrainerReadinessCheck) -> NSView {
+        let title = NSTextField(labelWithString: "\(mark(for: check.status)) \(check.title)")
+        title.font = .systemFont(ofSize: NSFont.systemFontSize)
+
+        let detail = NSTextField(labelWithString: check.detail)
+        detail.textColor = .secondaryLabelColor
+        detail.lineBreakMode = .byTruncatingMiddle
+        detail.maximumNumberOfLines = 2
+
+        let stack = NSStackView(views: [title, detail])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 2
+        stack.widthAnchor.constraint(lessThanOrEqualToConstant: 500).isActive = true
+        return stack
     }
 
-    private func disabledItem(_ title: String) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.isEnabled = false
-        return item
-    }
-
-    @objc private func runTrainerAction(_ sender: NSMenuItem) {
-        guard
-            let rawValue = sender.representedObject as? String,
-            let action = TrainerAction(rawValue: rawValue)
-        else { return }
-
-        isRunningAction = true
-        currentStatus = "실행 중: \(action.title)"
-        rebuildMenu()
-
-        let command = action.command(paths: paths)
-        Task { [weak self] in
-            let result = await TrainerProcessRunner.run(command, actionTitle: action.title)
-            self?.finish(action: action, result: result)
+    private func statusText(for report: TrainerReadinessReport) -> String {
+        switch report.state {
+        case .needsSetup:
+            return "설정이 필요합니다. 설정…에서 경로를 확인하세요."
+        case .gameNotRunning:
+            return "PRAGMATA.exe를 찾지 못했습니다. 게임을 실행한 뒤 다시 확인하세요."
+        case .gameDetected:
+            return "게임은 감지됐지만 적용 대상 일부를 찾지 못했습니다."
+        case .applyReady:
+            return "적용 준비 완료"
+        case .failed(let message):
+            return "준비 상태 확인 실패: \(message)"
         }
     }
 
-    private func finish(action: TrainerAction, result: ProcessRunResult) {
-        isRunningAction = false
-        currentStatus = result.succeeded ? "완료: \(action.title)" : "실패: \(action.title) (exit \(result.exitCode))"
-        rebuildMenu()
-        showResultAlert(action: action, result: result)
+    private func mark(for status: TrainerReadinessCheckStatus) -> String {
+        switch status {
+        case .passed: return "✅"
+        case .failed: return "❌"
+        case .pending: return "⏳"
+        }
     }
 
-    private func showResultAlert(action: TrainerAction, result: ProcessRunResult) {
+    @objc private func checkReadiness() {
+        paths = TrainerPaths.liveDefaults()
+        let setupReport = TrainerReadinessReport.setup(paths: paths)
+        render(report: setupReport)
+        guard setupReport.state != .needsSetup else { return }
+
+        isRunningAction = true
+        render(report: setupReport)
+
+        Task { [weak self] in
+            guard let self else { return }
+            let ammoCommand = TrainerAction.scanAmmo.command(paths: paths)
+            let lunaCommand = TrainerAction.scanLunaFilament.command(paths: paths)
+            let ammoResult = await TrainerProcessRunner.run(ammoCommand, actionTitle: TrainerAction.scanAmmo.title)
+            let lunaResult = await TrainerProcessRunner.run(lunaCommand, actionTitle: TrainerAction.scanLunaFilament.title)
+            let report = TrainerReadinessReport.classifyProbeOutputs(
+                setupReport: setupReport,
+                ammoOutput: ammoResult.output,
+                lunaOutput: lunaResult.output
+            )
+            isRunningAction = false
+            render(report: report)
+        }
+    }
+
+    @objc private func applyValues() {
+        guard let readiness = currentReadiness else { return }
+        let commands = TrainerActionPlan.applyCommands(paths: paths, readiness: readiness)
+        guard !commands.isEmpty else {
+            showError(title: "값 적용 불가", message: "준비 상태가 applyReady가 아닙니다. 먼저 준비 상태 확인을 실행하세요.")
+            return
+        }
+        guard confirm(title: "값을 적용할까요?", message: "탄약과 루나 필라멘트 값을 순서대로 적용합니다.") else { return }
+        run(commands: commands, title: "값 적용")
+    }
+
+    @objc private func restoreValues() {
+        guard confirm(title: "값을 원복할까요?", message: "루나 필라멘트와 탄약 값을 순서대로 원복합니다.") else { return }
+        run(commands: TrainerActionPlan.restoreCommands(paths: paths), title: "값 원복")
+    }
+
+    private func run(commands: [TrainerCommand], title: String) {
+        isRunningAction = true
+        if let report = currentReadiness { render(report: report) }
+        statusLabel.stringValue = "실행 중: \(title)"
+
+        Task { [weak self] in
+            guard let self else { return }
+            var results: [ProcessRunResult] = []
+            for (index, command) in commands.enumerated() {
+                let result = await TrainerProcessRunner.run(command, actionTitle: "\(title) \(index + 1)/\(commands.count)")
+                results.append(result)
+                if !result.succeeded { break }
+            }
+            isRunningAction = false
+            if let report = currentReadiness { render(report: report) }
+            showCommandResults(title: title, results: results)
+        }
+    }
+
+    private func showCommandResults(title: String, results: [ProcessRunResult]) {
+        let succeeded = results.allSatisfy(\.succeeded)
+        let summary = results.enumerated().map { index, result in
+            "#\(index + 1) exit_code=\(result.exitCode) log=\(result.logURL.path)\n\(result.outputPreview)"
+        }.joined(separator: "\n\n")
+
         let alert = NSAlert()
-        alert.messageText = result.succeeded ? "\(action.title) 완료" : "\(action.title) 실패"
-        alert.informativeText = "exit_code=\(result.exitCode)\nlog=\(result.logURL.path)\n\n\(result.outputPreview)"
+        alert.messageText = succeeded ? "\(title) 완료" : "\(title) 실패"
+        alert.informativeText = summary.isEmpty ? "실행된 명령이 없습니다." : summary
         alert.addButton(withTitle: "확인")
         alert.addButton(withTitle: "로그 열기")
         if alert.runModal() == .alertSecondButtonReturn {
-            NSWorkspace.shared.open(result.logURL)
+            openLastLog()
         }
     }
 
-    @objc private func checkStatus() {
-        let diagnostics = paths.diagnostics.map { diagnostic in
-            let mark = diagnostic.exists ? "✅" : "❌"
-            return "\(mark) \(diagnostic.label)\n   \(diagnostic.url.path)"
-        }.joined(separator: "\n")
-        let running = Self.isPragmataRunning() ? "✅ PRAGMATA.exe 실행 중" : "⚠️ PRAGMATA.exe 미감지"
+    private func confirm(title: String, message: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "실행")
+        alert.addButton(withTitle: "취소")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    @objc private func openSettings() {
+        let alert = NSAlert()
+        alert.messageText = "설정"
+        alert.informativeText = "필요한 경로만 간단히 조정합니다."
+        alert.addButton(withTitle: "자동 탐색")
+        alert.addButton(withTitle: "PRAGMATA 폴더")
+        alert.addButton(withTitle: "CrossOver wine")
+        alert.addButton(withTitle: "취소")
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            reloadAutoDetectedPaths()
+        case .alertSecondButtonReturn:
+            chooseGameFolder()
+        case .alertThirdButtonReturn:
+            chooseWine()
+        default:
+            break
+        }
+    }
+
+    private func installTrainerTools() {
+        guard FileManager.default.fileExists(atPath: paths.gameRoot.path) else {
+            showError(
+                title: "PRAGMATA 폴더를 찾지 못했습니다",
+                message: "먼저 설정에서 PRAGMATA 설치 폴더를 선택하세요.\n\n현재 경로:\n\(paths.gameRoot.path)"
+            )
+            return
+        }
+
+        let destination = paths.installedTrainerToolRoot
+        let exists = FileManager.default.fileExists(atPath: destination.path)
+        let alert = NSAlert()
+        alert.messageText = exists ? "트레이너 도구를 교체할까요?" : "트레이너 도구를 설치할까요?"
+        alert.informativeText = """
+        원본:
+        \(paths.packagedTrainerToolRoot.path)
+
+        대상:
+        \(destination.path)
+        """
+        alert.addButton(withTitle: exists ? "교체" : "설치")
+        alert.addButton(withTitle: "취소")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        do {
+            let result = try TrainerToolInstaller.install(from: paths.packagedTrainerToolRoot, to: destination)
+            paths = TrainerPaths.liveDefaults()
+            render(report: TrainerReadinessReport.setup(paths: paths))
+            showInfo(
+                title: "트레이너 도구 설치 완료",
+                message: "설치 위치:\n\(result.destinationRoot.path)"
+            )
+        } catch {
+            showError(title: "트레이너 도구 설치 실패", message: installErrorMessage(error))
+        }
+    }
+
+    private func openInstalledTrainerTools() {
+        guard FileManager.default.fileExists(atPath: paths.installedTrainerToolRoot.path) else {
+            showError(
+                title: "설치된 트레이너 도구가 없습니다",
+                message: "먼저 트레이너 도구 설치를 실행하세요.\n\n예상 위치:\n\(paths.installedTrainerToolRoot.path)"
+            )
+            return
+        }
+        NSWorkspace.shared.open(paths.installedTrainerToolRoot)
+    }
+
+    private func removeInstalledTrainerTools() {
+        let destination = paths.installedTrainerToolRoot
+        guard FileManager.default.fileExists(atPath: destination.path) else {
+            showInfo(
+                title: "제거할 트레이너 도구가 없습니다",
+                message: "예상 위치:\n\(destination.path)"
+            )
+            return
+        }
 
         let alert = NSAlert()
-        alert.messageText = "PRAGMATA Trainer 상태"
-        alert.informativeText = "Bottle: \(paths.bottleName)\nConfig: \(paths.configURL.path)\n" + running + "\n\n" + diagnostics
-        alert.addButton(withTitle: "확인")
-        alert.runModal()
+        alert.messageText = "설치된 트레이너 도구를 제거할까요?"
+        alert.informativeText = destination.path
+        alert.addButton(withTitle: "제거")
+        alert.addButton(withTitle: "취소")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        do {
+            try TrainerToolInstaller.removeInstalledTools(at: destination)
+            paths = TrainerPaths.liveDefaults()
+            render(report: TrainerReadinessReport.setup(paths: paths))
+            showInfo(title: "트레이너 도구 제거 완료", message: destination.path)
+        } catch {
+            showError(title: "트레이너 도구 제거 실패", message: error.localizedDescription)
+        }
     }
 
-
-    @objc private func reloadAutoDetectedPaths() {
+    private func reloadAutoDetectedPaths() {
         paths = TrainerPaths.liveDefaults()
-        currentStatus = "경로 다시 탐색됨"
-        rebuildMenu()
-        checkStatus()
+        render(report: TrainerReadinessReport.setup(paths: paths))
     }
 
-    @objc private func chooseWine() {
+    private func chooseWine() {
         let panel = NSOpenPanel()
         panel.title = "CrossOver wine 실행 파일 선택"
         panel.prompt = "선택"
@@ -240,7 +435,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func chooseGameFolder() {
+    private func chooseGameFolder() {
         let panel = NSOpenPanel()
         panel.title = "PRAGMATA 설치 폴더 선택"
         panel.message = "Steam steamapps/common/PRAGMATA 폴더를 선택하세요."
@@ -255,47 +450,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func setBottleName() {
-        let alert = NSAlert()
-        alert.messageText = "CrossOver Bottle 이름"
-        alert.informativeText = "CrossOver에서 보이는 bottle 이름을 입력하세요. 보통 Steam 입니다."
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = paths.bottleName
-        alert.accessoryView = field
-        alert.addButton(withTitle: "저장")
-        alert.addButton(withTitle: "취소")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        updateConfig { config in
-            config.bottleName = name
-        }
-    }
-
-    @objc private func openConfigLocation() {
-        try? FileManager.default.createDirectory(at: paths.configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        NSWorkspace.shared.open(paths.configURL.deletingLastPathComponent())
-    }
-
-    @objc private func resetConfig() {
-        do {
-            try TrainerConfigStore.reset(at: paths.configURL)
-            paths = TrainerPaths.liveDefaults()
-            currentStatus = "설정 초기화됨"
-            rebuildMenu()
-        } catch {
-            showError(title: "설정 초기화 실패", message: error.localizedDescription)
-        }
-    }
-
     private func updateConfig(_ mutate: (inout TrainerUserConfig) -> Void) {
         var config = TrainerConfigStore.load(from: paths.configURL) ?? TrainerUserConfig()
         mutate(&config)
         do {
             try TrainerConfigStore.save(config, to: paths.configURL)
             paths = TrainerPaths.makeDefaults(userConfig: config)
-            currentStatus = "설정 저장됨"
-            rebuildMenu()
+            render(report: TrainerReadinessReport.setup(paths: paths))
         } catch {
             showError(title: "설정 저장 실패", message: error.localizedDescription)
         }
@@ -309,6 +470,25 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
+    private func showInfo(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "확인")
+        alert.runModal()
+    }
+
+    private func installErrorMessage(_ error: Error) -> String {
+        switch error {
+        case TrainerToolInstaller.InstallError.missingRequiredTools(let root):
+            return "원본 트레이너 도구가 불완전합니다.\n\n\(root.path)"
+        case TrainerToolInstaller.InstallError.sourceEqualsDestination(let root):
+            return "원본과 대상 위치가 같습니다.\n\n\(root.path)"
+        default:
+            return error.localizedDescription
+        }
+    }
+
     @objc private func openLastLog() {
         guard let log = paths.latestLog() else {
             let alert = NSAlert()
@@ -319,29 +499,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         NSWorkspace.shared.open(log)
-    }
-
-    @objc private func openGameFolder() {
-        NSWorkspace.shared.open(paths.gameRoot)
-    }
-
-    @objc private func quit() {
-        NSApp.terminate(nil)
-    }
-
-    private static func isPragmataRunning() -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-        process.arguments = ["-f", "PRAGMATA.exe"]
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
-        do {
-            try process.run()
-            process.waitUntilExit()
-            return process.terminationStatus == 0
-        } catch {
-            return false
-        }
     }
 }
 
