@@ -282,6 +282,30 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .passed })
     }
 
+    func testApplyPlanReturnsNoWriteCommandsUnlessReadinessIsApplyReady() {
+        let report = TrainerReadinessReport(state: .gameDetected, checks: [])
+
+        XCTAssertEqual(TrainerActionPlan.applyCommands(paths: .defaults, readiness: report), [])
+    }
+
+    func testApplyPlanRunsAmmoThenLunaWhenReady() {
+        let report = TrainerReadinessReport(state: .applyReady, checks: [])
+
+        let commands = TrainerActionPlan.applyCommands(paths: .defaults, readiness: report)
+
+        XCTAssertEqual(commands.count, 2)
+        XCTAssertEqual(commands[0], TrainerAction.applyInfiniteAmmo.command(paths: .defaults))
+        XCTAssertEqual(commands[1], TrainerAction.patchLunaFilament.command(paths: .defaults))
+    }
+
+    func testRestorePlanRunsLunaThenAmmo() {
+        let commands = TrainerActionPlan.restoreCommands(paths: .defaults)
+
+        XCTAssertEqual(commands.count, 2)
+        XCTAssertEqual(commands[0], TrainerAction.restoreLunaFilament.command(paths: .defaults))
+        XCTAssertEqual(commands[1], TrainerAction.restoreAmmo.command(paths: .defaults))
+    }
+
     private func makeTrainerToolRoot(at root: URL) throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data().write(to: root.appendingPathComponent("pragmata_win_trainer.exe"))

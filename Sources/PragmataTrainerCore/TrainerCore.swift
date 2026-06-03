@@ -420,6 +420,30 @@ public struct TrainerPaths: Equatable, Sendable {
     }
 }
 
+public enum TrainerActionPlan {
+    public static func readinessProbeCommands(paths: TrainerPaths) -> [TrainerCommand] {
+        [
+            TrainerAction.scanAmmo.command(paths: paths),
+            TrainerAction.scanLunaFilament.command(paths: paths)
+        ]
+    }
+
+    public static func applyCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
+        guard readiness.state == .applyReady else { return [] }
+        return [
+            TrainerAction.applyInfiniteAmmo.command(paths: paths),
+            TrainerAction.patchLunaFilament.command(paths: paths)
+        ]
+    }
+
+    public static func restoreCommands(paths: TrainerPaths) -> [TrainerCommand] {
+        [
+            TrainerAction.restoreLunaFilament.command(paths: paths),
+            TrainerAction.restoreAmmo.command(paths: paths)
+        ]
+    }
+}
+
 public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
     case applyInfiniteAmmo
     case restoreAmmo
