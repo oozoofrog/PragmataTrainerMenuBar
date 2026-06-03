@@ -157,6 +157,57 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(paths.trainer, trainer)
     }
 
+    func testReadinessNeedsSetupWhenWineGameRootAndToolsAreMissing() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let missingWine = temp.appendingPathComponent("missing-wine")
+        let missingGameRoot = temp.appendingPathComponent("missing-game/PRAGMATA", isDirectory: true)
+        let config = TrainerUserConfig(winePath: missingWine.path, bottleName: "Steam", gameRootPath: missingGameRoot.path)
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            crossoverAppCandidates: [],
+            bottleRoots: [],
+            userConfig: config,
+            workingDirectory: temp
+        )
+
+        let report = TrainerReadinessReport.setup(paths: paths)
+
+        XCTAssertEqual(report.state, .needsSetup)
+        XCTAssertTrue(report.checks.contains { $0.title == "CrossOver wine" && $0.status == .failed })
+        XCTAssertTrue(report.checks.contains { $0.title == "PRAGMATA folder" && $0.status == .failed })
+        XCTAssertTrue(report.checks.contains { $0.title == "Trainer tools" && $0.status == .failed })
+    }
+
+    func testReadinessSetupPassesWhenRequiredPathsExist() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let wine = temp.appendingPathComponent("CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine")
+        try FileManager.default.createDirectory(at: wine.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: wine)
+        let tools = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        let gameRoot = temp.appendingPathComponent("PRAGMATA", isDirectory: true)
+        try FileManager.default.createDirectory(at: gameRoot, withIntermediateDirectories: true)
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam", gameRootPath: gameRoot.path)
+
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            crossoverAppCandidates: [],
+            bottleRoots: [],
+            userConfig: config
+        )
+
+        XCTAssertEqual(paths.trainer.deletingLastPathComponent(), tools)
+        let report = TrainerReadinessReport.setup(paths: paths)
+
+        XCTAssertEqual(report.state, .gameNotRunning)
+        XCTAssertTrue(report.checks.allSatisfy { $0.status == .passed || $0.status == .pending })
+    }
+
     func testLatestLogPrefersNewestExistingLog() throws {
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
@@ -168,5 +219,13 @@ final class TrainerCoreTests: XCTestCase {
         try "latest".write(to: latest, atomically: true, encoding: .utf8)
 
         XCTAssertEqual(TrainerPaths.latestExistingLog(in: [old, latest]), latest)
+    }
+
+    private func makeTrainerToolRoot(at root: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data().write(to: root.appendingPathComponent("pragmata_win_trainer.exe"))
+        try Data().write(to: root.appendingPathComponent("pragmata_luna_patch.exe"))
+        try Data().write(to: root.appendingPathComponent("pragmata_resource_probe.exe"))
+        return root
     }
 }

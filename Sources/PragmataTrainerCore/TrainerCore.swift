@@ -26,6 +26,60 @@ public struct PathDiagnostic: Equatable, Sendable {
     }
 }
 
+
+public enum TrainerReadinessState: Equatable, Sendable {
+    case needsSetup
+    case gameNotRunning
+    case gameDetected
+    case applyReady
+    case failed(String)
+}
+
+public enum TrainerReadinessCheckStatus: Equatable, Sendable {
+    case passed
+    case failed
+    case pending
+}
+
+public struct TrainerReadinessCheck: Equatable, Sendable {
+    public let title: String
+    public let status: TrainerReadinessCheckStatus
+    public let detail: String
+
+    public init(title: String, status: TrainerReadinessCheckStatus, detail: String) {
+        self.title = title
+        self.status = status
+        self.detail = detail
+    }
+}
+
+public struct TrainerReadinessReport: Equatable, Sendable {
+    public let state: TrainerReadinessState
+    public let checks: [TrainerReadinessCheck]
+    public let logURL: URL?
+
+    public init(state: TrainerReadinessState, checks: [TrainerReadinessCheck], logURL: URL? = nil) {
+        self.state = state
+        self.checks = checks
+        self.logURL = logURL
+    }
+
+    public static func setup(paths: TrainerPaths, fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> TrainerReadinessReport {
+        let wineOK = fileExists(paths.wine)
+        let gameRootOK = fileExists(paths.gameRoot)
+        let toolsOK = fileExists(paths.trainer) && fileExists(paths.lunaPatch) && fileExists(paths.resourceProbe)
+        let checks = [
+            TrainerReadinessCheck(title: "CrossOver wine", status: wineOK ? .passed : .failed, detail: paths.wine.path),
+            TrainerReadinessCheck(title: "PRAGMATA folder", status: gameRootOK ? .passed : .failed, detail: paths.gameRoot.path),
+            TrainerReadinessCheck(title: "Trainer tools", status: toolsOK ? .passed : .failed, detail: paths.trainer.deletingLastPathComponent().path),
+            TrainerReadinessCheck(title: "Game process", status: .pending, detail: "Run readiness check to detect PRAGMATA.exe"),
+            TrainerReadinessCheck(title: "Memory access", status: .pending, detail: "Run readiness check to verify OpenProcess"),
+            TrainerReadinessCheck(title: "Apply targets", status: .pending, detail: "Run readiness check to scan ammo and Luna Filament")
+        ]
+        return TrainerReadinessReport(state: (wineOK && gameRootOK && toolsOK) ? .gameNotRunning : .needsSetup, checks: checks)
+    }
+}
+
 public struct TrainerUserConfig: Codable, Equatable, Sendable {
     public var winePath: String?
     public var bottleName: String?
