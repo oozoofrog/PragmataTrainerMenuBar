@@ -71,14 +71,12 @@ The default bottle name is `Steam`, but if PRAGMATA is found inside another bott
 
 ## Manual configuration
 
-Open the app window and use the **설정** section:
+Open the app window and click `설정…`. The settings dialog only exposes these choices:
 
-- `자동 탐색 다시 실행`
-- `CrossOver wine 선택…`
-- `PRAGMATA 폴더 선택…`
-- `Bottle 이름 설정…`
-- `설정 파일 위치 열기`
-- `설정 초기화`
+- `자동 탐색`: rerun path discovery.
+- `PRAGMATA 폴더`: choose the Steam `steamapps/common/PRAGMATA` folder.
+- `CrossOver wine`: choose the CrossOver `wine` executable.
+- `취소`: close the dialog without changing paths.
 
 The config file is stored at:
 
@@ -128,15 +126,17 @@ The app writes its last captured action log to the PRAGMATA game folder when ava
 ~/Library/Application Support/PragmataTrainerMenuBar/_codex_pragmata_menubar_last.log
 ```
 
-## Menu actions
+## Window actions
 
-- `탄약 9999 적용` → `pragmata_win_trainer.exe --infinite-ammo`
-- `탄약 원복` → `pragmata_win_trainer.exe --restore-ammo`
-- `탄약 상태 스캔` → `pragmata_win_trainer.exe --scan-ammo`
-- `루나 필라멘트 9999 적용` → `pragmata_luna_patch.exe --patch-luna-filament`
-- `루나 필라멘트 원복` → `pragmata_luna_patch.exe --restore-luna-filament`
-- `루나 필라멘트 스캔` → `pragmata_luna_patch.exe --scan-luna-filament`
-- `리소스 후보 스캔` → `pragmata_resource_probe.exe --scan-resource-pairs-nonzero`
+The main window exposes the normal app controls directly:
+
+- `준비 상태 확인`: refresh path, process, and apply-readiness checks.
+- `값 적용…`: after an `적용 가능` readiness result, confirm and apply the supported ammo and Luna Filament values.
+- `값 원복…`: confirm and restore the supported values.
+- `마지막 로그 열기`: open the latest captured trainer log.
+- `설정…`: open the settings dialog described above.
+
+Individual ammo, Luna Filament, and resource-scan commands are internal implementation details, not separate user-facing window actions.
 
 ## Validate locally
 
