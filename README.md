@@ -43,7 +43,7 @@ The script creates:
 dist/PragmataTrainerMenuBar.app
 ```
 
-and copies bundled trainer tools to:
+and includes bundled trainer tools at:
 
 ```text
 dist/PragmataTrainerMenuBar.app/Contents/Resources/TrainerTools/win_mem_probe
