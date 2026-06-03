@@ -78,6 +78,54 @@ public struct TrainerReadinessReport: Equatable, Sendable {
         ]
         return TrainerReadinessReport(state: (wineOK && gameRootOK && toolsOK) ? .gameNotRunning : .needsSetup, checks: checks)
     }
+
+    public static func classifyProbeOutputs(setupReport: TrainerReadinessReport, ammoOutput: String, lunaOutput: String) -> TrainerReadinessReport {
+        guard setupReport.state != .needsSetup else { return setupReport }
+
+        let combined = ammoOutput + "\n" + lunaOutput
+        let pidMissing = combined.contains("pid=0") || combined.localizedCaseInsensitiveContains("PRAGMATA.exe was not found")
+        let openOK = combined.contains("open_process=ok")
+        let ammoReady = Self.integerValue(named: "original_matches", in: ammoOutput) > 0
+            || Self.integerValue(named: "boosted_matches", in: ammoOutput) > 0
+            || Self.integerValue(named: "infinite_matches", in: ammoOutput) > 0
+        let lunaReady = Self.integerValue(named: "direct_old", in: lunaOutput) > 0
+            || Self.integerValue(named: "direct_new", in: lunaOutput) > 0
+
+        var checks = setupReport.checks.filter { $0.title != "Game process" && $0.title != "Memory access" && $0.title != "Apply targets" }
+
+        if pidMissing {
+            checks.append(TrainerReadinessCheck(title: "Game process", status: .failed, detail: "PRAGMATA.exe was not found"))
+            checks.append(TrainerReadinessCheck(title: "Memory access", status: .pending, detail: "Start PRAGMATA and enter gameplay"))
+            checks.append(TrainerReadinessCheck(title: "Apply targets", status: .pending, detail: "Run readiness after the game is loaded"))
+            return TrainerReadinessReport(state: .gameNotRunning, checks: checks)
+        }
+
+        checks.append(TrainerReadinessCheck(title: "Game process", status: .passed, detail: "PRAGMATA.exe detected by trainer"))
+
+        guard openOK else {
+            checks.append(TrainerReadinessCheck(title: "Memory access", status: .failed, detail: "OpenProcess failed"))
+            checks.append(TrainerReadinessCheck(title: "Apply targets", status: .pending, detail: "Memory access is required before scanning targets"))
+            return TrainerReadinessReport(state: .failed("Memory access failed"), checks: checks)
+        }
+
+        checks.append(TrainerReadinessCheck(title: "Memory access", status: .passed, detail: "open_process=ok"))
+
+        if ammoReady && lunaReady {
+            checks.append(TrainerReadinessCheck(title: "Apply targets", status: .passed, detail: "Ammo and Luna Filament targets found"))
+            return TrainerReadinessReport(state: .applyReady, checks: checks)
+        }
+
+        let missing = [ammoReady ? nil : "ammo", lunaReady ? nil : "Luna Filament"].compactMap { $0 }.joined(separator: ", ")
+        checks.append(TrainerReadinessCheck(title: "Apply targets", status: .failed, detail: "Missing targets: \(missing)"))
+        return TrainerReadinessReport(state: .gameDetected, checks: checks)
+    }
+
+    private static func integerValue(named name: String, in output: String) -> Int {
+        guard let range = output.range(of: "\(name)=") else { return 0 }
+        let tail = output[range.upperBound...]
+        let digits = tail.prefix { $0.isNumber }
+        return Int(digits) ?? 0
+    }
 }
 
 public struct TrainerUserConfig: Codable, Equatable, Sendable {

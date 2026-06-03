@@ -221,6 +221,67 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(TrainerPaths.latestExistingLog(in: [old, latest]), latest)
     }
 
+    func testReadinessClassifiesMissingProcessOutputAsGameNotRunning() {
+        let setup = TrainerReadinessReport(
+            state: .gameNotRunning,
+            checks: [
+                TrainerReadinessCheck(title: "CrossOver wine", status: .passed, detail: "/wine"),
+                TrainerReadinessCheck(title: "PRAGMATA folder", status: .passed, detail: "/PRAGMATA"),
+                TrainerReadinessCheck(title: "Trainer tools", status: .passed, detail: "/tools")
+            ]
+        )
+
+        let report = TrainerReadinessReport.classifyProbeOutputs(
+            setupReport: setup,
+            ammoOutput: "pid=0\n",
+            lunaOutput: "pid=0\n"
+        )
+
+        XCTAssertEqual(report.state, .gameNotRunning)
+        XCTAssertTrue(report.checks.contains { $0.title == "Game process" && $0.status == .failed })
+    }
+
+    func testReadinessClassifiesOpenProcessOkWithoutTargetsAsGameDetected() {
+        let setup = TrainerReadinessReport(
+            state: .gameNotRunning,
+            checks: [
+                TrainerReadinessCheck(title: "CrossOver wine", status: .passed, detail: "/wine"),
+                TrainerReadinessCheck(title: "PRAGMATA folder", status: .passed, detail: "/PRAGMATA"),
+                TrainerReadinessCheck(title: "Trainer tools", status: .passed, detail: "/tools")
+            ]
+        )
+
+        let report = TrainerReadinessReport.classifyProbeOutputs(
+            setupReport: setup,
+            ammoOutput: "pid=2088\nopen_process=ok gle=0\nammo_summary regions=1 readable=1 scanned_mb_approx=1 original_matches=0 boosted_matches=0 infinite_matches=0 writes=0 write_failures=0\n",
+            lunaOutput: "pid=2088\nopen_process=ok gle=0\nluna_patch_summary regions=1 readable=1 scanned_mb_approx=1 direct_old=0 direct_new=0 writes=0 fails=0 old_value=123 new_value=9999 restore_value=123\n"
+        )
+
+        XCTAssertEqual(report.state, .gameDetected)
+        XCTAssertTrue(report.checks.contains { $0.title == "Memory access" && $0.status == .passed })
+        XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .failed })
+    }
+
+    func testReadinessClassifiesAmmoAndLunaTargetsAsApplyReady() {
+        let setup = TrainerReadinessReport(
+            state: .gameNotRunning,
+            checks: [
+                TrainerReadinessCheck(title: "CrossOver wine", status: .passed, detail: "/wine"),
+                TrainerReadinessCheck(title: "PRAGMATA folder", status: .passed, detail: "/PRAGMATA"),
+                TrainerReadinessCheck(title: "Trainer tools", status: .passed, detail: "/tools")
+            ]
+        )
+
+        let report = TrainerReadinessReport.classifyProbeOutputs(
+            setupReport: setup,
+            ammoOutput: "pid=2088\nopen_process=ok gle=0\nammo_summary regions=10 readable=5 scanned_mb_approx=50 original_matches=11 boosted_matches=0 infinite_matches=0 writes=0 write_failures=0\n",
+            lunaOutput: "pid=2088\nopen_process=ok gle=0\ndirect_pair old hash_addr=0x1 value_addr=0x5 value=123\nluna_patch_summary regions=10 readable=5 scanned_mb_approx=50 direct_old=1 direct_new=0 writes=0 fails=0 old_value=123 new_value=9999 restore_value=123\n"
+        )
+
+        XCTAssertEqual(report.state, .applyReady)
+        XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .passed })
+    }
+
     private func makeTrainerToolRoot(at root: URL) throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data().write(to: root.appendingPathComponent("pragmata_win_trainer.exe"))
