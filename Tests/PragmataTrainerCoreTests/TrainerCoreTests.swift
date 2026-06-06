@@ -10,6 +10,91 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertTrue(paths.resourceProbe.path.hasSuffix("pragmata_resource_probe.exe"))
     }
 
+    func testReadinessSetupStartsAsNotCheckedBeforeProcessScan() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let wine = temp.appendingPathComponent("wine")
+        _ = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        try Data().write(to: wine)
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam", lunaFilamentTarget: 123456)
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            userConfig: config,
+            workingDirectory: temp
+        )
+
+        let report = TrainerReadinessReport.setup(paths: paths)
+
+        XCTAssertEqual(report.state, .notChecked)
+        XCTAssertTrue(report.checks.contains { $0.title == "게임 실행" && $0.status == .pending && $0.detail.contains("게임에 연결") })
+    }
+
+    func testConfigurationSummaryShowsUserFacingRuntimeValues() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        _ = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        let config = TrainerUserConfig(winePath: temp.appendingPathComponent("wine").path, bottleName: "Steam", lunaFilamentTarget: 123456)
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            userConfig: config,
+            workingDirectory: temp
+        )
+
+        let summary = paths.configurationSummaryItems
+
+        XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "Bottle", detail: "Steam")))
+        XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "Luna 목표값", detail: "123456")))
+        XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "Tools", detail: "Ready")))
+    }
+
+    func testConsolePresentationShowsOfflineHeroBeforeConnection() {
+        let report = TrainerReadinessReport(state: .notChecked, checks: [])
+
+        let presentation = TrainerConsolePresentation(report: report)
+
+        XCTAssertEqual(presentation.title, "게임에 연결되지 않았습니다.")
+        XCTAssertEqual(presentation.detail, "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다.")
+        XCTAssertEqual(presentation.badgeTitle, "OFFLINE")
+        XCTAssertEqual(presentation.badgeStyle, .offline)
+    }
+
+    func testConsolePresentationShowsReadyHeroWhenApplyTargetsAreFound() {
+        let report = TrainerReadinessReport(state: .applyReady, checks: [])
+
+        let presentation = TrainerConsolePresentation(report: report)
+
+        XCTAssertEqual(presentation.title, "연결됨 — 개별 기능 사용 가능")
+        XCTAssertEqual(presentation.detail, "Ammo와 Luna Filament 적용 위치가 각각 확인됐습니다.")
+        XCTAssertEqual(presentation.badgeTitle, "READY")
+        XCTAssertEqual(presentation.badgeStyle, .ready)
+    }
+
+    func testConsolePresentationShowsPartialHeroWhenOnlySomeApplyTargetsAreFound() {
+        let report = TrainerReadinessReport(state: .gameDetected, checks: [])
+
+        let presentation = TrainerConsolePresentation(report: report)
+
+        XCTAssertEqual(presentation.title, "연결됨 — 일부 기능만 사용 가능")
+        XCTAssertEqual(presentation.detail, "활성화된 기능 버튼만 적용할 수 있습니다. 게임 화면을 바꾼 뒤 다시 연결하세요.")
+        XCTAssertEqual(presentation.badgeTitle, "PARTIAL")
+        XCTAssertEqual(presentation.badgeStyle, .warning)
+    }
+
+    func testConsolePresentationShowsScanningHeroWhenProgressIsVisible() {
+        let report = TrainerReadinessReport(state: .notChecked, checks: [])
+
+        let presentation = TrainerConsolePresentation(report: report, progressMessage: "탄약 적용 위치 찾는 중…")
+
+        XCTAssertEqual(presentation.title, "탄약 적용 위치 찾는 중…")
+        XCTAssertEqual(presentation.detail, "작업이 끝날 때까지 창을 열어 두세요.")
+        XCTAssertEqual(presentation.badgeTitle, "SCANNING")
+        XCTAssertEqual(presentation.badgeStyle, .scanning)
+    }
+
     func testApplyAmmoRunsBundledTrainerInsideConfiguredBottle() throws {
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -241,7 +326,7 @@ final class TrainerCoreTests: XCTestCase {
 
         let report = TrainerReadinessReport.setup(paths: paths)
 
-        XCTAssertEqual(report.state, .gameNotRunning)
+        XCTAssertEqual(report.state, .notChecked)
         XCTAssertTrue(report.checks.contains { $0.title == "CrossOver wine" && $0.status == .passed })
         XCTAssertTrue(report.checks.contains { $0.title == "Bottle" && $0.status == .passed })
         XCTAssertTrue(report.checks.contains { $0.title == "Trainer tools" && $0.status == .passed })
@@ -286,7 +371,7 @@ final class TrainerCoreTests: XCTestCase {
         )
 
         XCTAssertEqual(report.state, .gameNotRunning)
-        XCTAssertTrue(report.checks.contains { $0.title == "Game process" && $0.status == .failed })
+        XCTAssertTrue(report.checks.contains { $0.title == "게임 실행" && $0.status == .failed })
     }
 
     func testReadinessClassifiesOpenProcessOkWithoutTargetsAsGameDetected() {
@@ -306,8 +391,9 @@ final class TrainerCoreTests: XCTestCase {
         )
 
         XCTAssertEqual(report.state, .gameDetected)
-        XCTAssertTrue(report.checks.contains { $0.title == "Memory access" && $0.status == .passed })
-        XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .failed })
+        XCTAssertTrue(report.checks.contains { $0.title == "메모리 접근" && $0.status == .passed })
+        XCTAssertTrue(report.checks.contains { $0.title == "Ammo 적용 위치" && $0.status == .failed })
+        XCTAssertTrue(report.checks.contains { $0.title == "Luna Filament 적용 위치" && $0.status == .failed })
     }
 
     func testReadinessClassifiesAmmoAndLunaTargetsAsApplyReady() {
@@ -327,7 +413,8 @@ final class TrainerCoreTests: XCTestCase {
         )
 
         XCTAssertEqual(report.state, .applyReady)
-        XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .passed })
+        XCTAssertTrue(report.canApplyAmmo)
+        XCTAssertTrue(report.canApplyLunaFilament)
     }
 
     func testReadinessClassifiesDynamicLunaCandidateAsApplyReady() {
@@ -347,23 +434,58 @@ final class TrainerCoreTests: XCTestCase {
         )
 
         XCTAssertEqual(report.state, .applyReady)
-        XCTAssertTrue(report.checks.contains { $0.title == "Apply targets" && $0.status == .passed })
+        XCTAssertTrue(report.canApplyAmmo)
+        XCTAssertTrue(report.canApplyLunaFilament)
     }
 
-    func testApplyPlanReturnsNoWriteCommandsUnlessReadinessIsApplyReady() {
+    func testIndividualApplyPlansReturnNoWriteCommandsUnlessTargetIsReady() {
         let report = TrainerReadinessReport(state: .gameDetected, checks: [])
 
-        XCTAssertEqual(TrainerActionPlan.applyCommands(paths: .defaults, readiness: report), [])
+        XCTAssertEqual(TrainerActionPlan.applyAmmoCommands(paths: .defaults, readiness: report), [])
+        XCTAssertEqual(TrainerActionPlan.applyLunaFilamentCommands(paths: .defaults, readiness: report), [])
     }
 
-    func testApplyPlanRunsAmmoThenLunaWhenReady() {
-        let report = TrainerReadinessReport(state: .applyReady, checks: [])
+    func testAmmoApplyPlanRunsWhenOnlyAmmoTargetIsReady() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "Ammo 적용 위치", status: .passed, detail: "Ammo 적용 위치 확인됨"),
+                TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .failed, detail: "Luna Filament 적용 위치를 찾지 못했습니다")
+            ]
+        )
 
-        let commands = TrainerActionPlan.applyCommands(paths: .defaults, readiness: report)
+        let commands = TrainerActionPlan.applyAmmoCommands(paths: .defaults, readiness: report)
 
-        XCTAssertEqual(commands.count, 2)
-        XCTAssertEqual(commands[0], TrainerAction.applyInfiniteAmmo.command(paths: .defaults))
-        XCTAssertEqual(commands[1], TrainerAction.patchLunaFilament.command(paths: .defaults))
+        XCTAssertEqual(commands, [TrainerAction.applyInfiniteAmmo.command(paths: .defaults)])
+        XCTAssertEqual(TrainerActionPlan.applyLunaFilamentCommands(paths: .defaults, readiness: report), [])
+    }
+
+    func testLunaApplyPlanRunsWhenOnlyLunaTargetIsReady() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "Ammo 적용 위치", status: .failed, detail: "Ammo 적용 위치를 찾지 못했습니다"),
+                TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .passed, detail: "Luna Filament 적용 위치 확인됨")
+            ]
+        )
+
+        let commands = TrainerActionPlan.applyLunaFilamentCommands(paths: .defaults, readiness: report)
+
+        XCTAssertEqual(commands, [TrainerAction.patchLunaFilament.command(paths: .defaults)])
+        XCTAssertEqual(TrainerActionPlan.applyAmmoCommands(paths: .defaults, readiness: report), [])
+    }
+
+    func testIndividualApplyPlansRunIndependentlyWhenBothTargetsAreReady() {
+        let report = TrainerReadinessReport(
+            state: .applyReady,
+            checks: [
+                TrainerReadinessCheck(title: "Ammo 적용 위치", status: .passed, detail: "Ammo 적용 위치 확인됨"),
+                TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .passed, detail: "Luna Filament 적용 위치 확인됨")
+            ]
+        )
+
+        XCTAssertEqual(TrainerActionPlan.applyAmmoCommands(paths: .defaults, readiness: report), [TrainerAction.applyInfiniteAmmo.command(paths: .defaults)])
+        XCTAssertEqual(TrainerActionPlan.applyLunaFilamentCommands(paths: .defaults, readiness: report), [TrainerAction.patchLunaFilament.command(paths: .defaults)])
     }
 
     func testRestorePlanRunsAmmoOnlyBecauseLunaHasNoFixedBaseline() {

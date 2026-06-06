@@ -96,13 +96,13 @@ The app does not auto-detect PRAGMATA install folders, bottle roots, Steam folde
 
 ## Manual configuration
 
-Open the app window and click `설정…`. The settings dialog only exposes these choices:
+Open the app window and click `설정…`. The settings dialog shows the current runtime values in one form:
 
-- `Wine 자동 탐색`: clear the saved Wine path and rerun focused CrossOver wine detection.
+- `Luna 목표값`: the Luna Filament value to write. The app stores it and passes it to the Windows patcher.
+- `Bottle 이름`: the CrossOver bottle name where PRAGMATA is running.
+- `Wine 경로`: the currently selected CrossOver `wine` executable.
 - `Wine 선택`: choose the CrossOver `wine` executable manually.
-- `Bottle 이름`: enter the CrossOver bottle name where PRAGMATA is running.
-- `Luna 목표값`: enter the Luna Filament value to write. The app stores it and passes it to the Windows patcher.
-- `취소`: close the dialog without changing settings.
+- `Wine 자동 탐색`: clear the saved Wine path and rerun focused CrossOver wine detection.
 
 The config file is stored at:
 
@@ -139,15 +139,17 @@ export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
 
 1. Start PRAGMATA through CrossOver/Steam first.
 2. Launch this app.
-3. Click `설정…` if focused Wine auto-detection did not find the right Wine path or if the bottle name needs adjustment.
-4. Click `준비 상태 확인`.
-5. Wait for the app to show one of these states:
-   - `설정 필요`: fix `winePath` or `bottleName` in `설정…`.
-   - `게임 미실행`: launch PRAGMATA and enter title/gameplay.
-   - `게임 감지됨, 적용 대상 확인 필요`: enter gameplay/inventory and run the check again.
-   - `적용 가능`: `값 적용…` is enabled.
-6. Click `값 적용…` to apply ammo and the configured Luna Filament target value.
-7. Use `탄약 원복…` to restore ammo. Luna Filament is not restored to a hardcoded value.
+3. Check the console cards for `Bottle`, `Luna 목표값`, and `Tools`. Click `설정…` if the Luna target, Wine path, or bottle name needs adjustment.
+4. Click `게임에 연결` to verify the game process, memory access, and apply locations. This does not write values.
+5. Watch the status badge:
+   - `OFFLINE`: click `게임에 연결`, or launch PRAGMATA if the game is not running.
+   - `NEEDS SETUP`: fix `winePath` or `bottleName` in `설정…`.
+   - `SCANNING`: wait while the trainer checks process, memory access, and apply locations.
+   - `PARTIAL`: at least one target was found. Only the available feature button is enabled.
+   - `READY`: both `Ammo 적용…` and `Luna 적용…` are enabled.
+6. Click `Ammo 적용…` to apply the ammo feature only.
+7. Click `Luna 적용…` to apply the configured Luna Filament target only.
+8. Use `탄약 원복…` to restore ammo. Luna Filament is not restored to a hardcoded value.
 
 The app writes its last captured action log to:
 
@@ -159,13 +161,12 @@ The app writes its last captured action log to:
 
 The main window exposes the normal app controls directly:
 
-- `준비 상태 확인`: refresh Wine, bottle, bundled tools, process, and apply-readiness checks.
-- `값 적용…`: after an `적용 가능` readiness result, confirm and apply ammo plus the configured Luna Filament target value.
+- `게임에 연결`: refresh Wine, bottle, bundled tools, PRAGMATA process, memory access, and apply-location checks. This is verification only.
+- `Ammo 적용…`: confirm and run the ammo trainer only. This is enabled only when the ammo target location was found.
+- `Luna 적용…`: confirm and write the configured Luna Filament target only. This is enabled only when the Luna Filament target location was found.
 - `탄약 원복…`: confirm and restore ammo. Luna Filament has no fixed baseline restore value.
-- `마지막 로그 열기`: open the latest captured trainer log.
-- `설정…`: open the settings dialog described above.
-
-Individual ammo, Luna Filament, and resource-scan commands are internal implementation details, not separate user-facing window actions.
+- `마지막 로그`: open the latest captured trainer log.
+- `설정…`: open the settings form described above.
 
 ## Validate locally
 

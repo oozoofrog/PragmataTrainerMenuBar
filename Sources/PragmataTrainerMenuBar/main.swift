@@ -106,14 +106,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var paths = TrainerPaths.liveDefaults()
     private var currentReadiness: TrainerReadinessReport?
     private var isRunningAction = false
+    private var progressMessage: String?
 
     private var window: NSWindow?
-    private let statusLabel = NSTextField(labelWithString: "준비 상태를 확인하세요")
-    private let checklistStack = NSStackView()
-    private let checkButton = NSButton(title: "준비 상태 확인", target: nil, action: #selector(checkReadiness))
-    private let applyButton = NSButton(title: "값 적용…", target: nil, action: #selector(applyValues))
+    private let eyebrowLabel = NSTextField(labelWithString: "PRAGMATA Trainer")
+    private let statusLabel = NSTextField(labelWithString: "게임에 연결되지 않았습니다.")
+    private let statusDetailLabel = NSTextField(labelWithString: "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다.")
+    private let badgeLabel = NSTextField(labelWithString: "OFFLINE")
+    private let progressIndicator = NSProgressIndicator()
+    private let summaryStack = NSStackView()
+    private let checkButton = NSButton(title: "게임에 연결", target: nil, action: #selector(checkReadiness))
+    private let applyAmmoButton = NSButton(title: "Ammo 적용…", target: nil, action: #selector(applyAmmoValues))
+    private let applyLunaButton = NSButton(title: "Luna 적용…", target: nil, action: #selector(applyLunaFilamentValues))
     private let restoreButton = NSButton(title: "탄약 원복…", target: nil, action: #selector(restoreValues))
-    private let logButton = NSButton(title: "마지막 로그 열기", target: nil, action: #selector(openLastLog))
+    private let logButton = NSButton(title: "마지막 로그", target: nil, action: #selector(openLastLog))
     private let settingsButton = NSButton(title: "설정…", target: nil, action: #selector(openSettings))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -126,40 +132,36 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildWindow() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 310),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "PRAGMATA Trainer"
+        window.minSize = NSSize(width: 640, height: 290)
         window.center()
 
         let contentView = NSView()
         contentView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.wantsLayer = true
+        contentView.layer?.backgroundColor = cgColor(.windowBackgroundColor)
 
-        statusLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        statusLabel.lineBreakMode = .byWordWrapping
-        statusLabel.maximumNumberOfLines = 0
+        configureHeroText()
+        configureButtons()
 
-        checklistStack.orientation = .vertical
-        checklistStack.alignment = .leading
-        checklistStack.spacing = 8
+        summaryStack.orientation = .horizontal
+        summaryStack.alignment = .top
+        summaryStack.distribution = .fillEqually
+        summaryStack.spacing = 10
 
-        let buttonStack = NSStackView(views: [checkButton, applyButton, restoreButton, logButton, settingsButton])
-        buttonStack.orientation = .horizontal
-        buttonStack.alignment = .centerY
-        buttonStack.spacing = 8
-        buttonStack.distribution = .fillProportionally
+        let heroCard = makeHeroCard()
+        let actionBar = makeActionBar()
 
-        for button in [checkButton, applyButton, restoreButton, logButton, settingsButton] {
-            button.target = self
-        }
-
-        let rootStack = NSStackView(views: [statusLabel, checklistStack, buttonStack])
+        let rootStack = NSStackView(views: [heroCard, summaryStack, actionBar])
         rootStack.translatesAutoresizingMaskIntoConstraints = false
         rootStack.orientation = .vertical
         rootStack.alignment = .leading
-        rootStack.spacing = 16
+        rootStack.spacing = 14
         rootStack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
 
         contentView.addSubview(rootStack)
@@ -169,70 +171,179 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             rootStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             rootStack.topAnchor.constraint(equalTo: contentView.topAnchor),
             rootStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
-            checklistStack.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
-            statusLabel.widthAnchor.constraint(equalTo: rootStack.widthAnchor)
+            heroCard.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            summaryStack.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            actionBar.widthAnchor.constraint(equalTo: rootStack.widthAnchor)
         ])
 
         self.window = window
     }
 
+    private func configureHeroText() {
+        eyebrowLabel.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+        eyebrowLabel.textColor = .secondaryLabelColor
+
+        statusLabel.font = .boldSystemFont(ofSize: 24)
+        statusLabel.lineBreakMode = .byWordWrapping
+        statusLabel.maximumNumberOfLines = 2
+
+        statusDetailLabel.font = .systemFont(ofSize: NSFont.systemFontSize)
+        statusDetailLabel.textColor = .secondaryLabelColor
+        statusDetailLabel.lineBreakMode = .byWordWrapping
+        statusDetailLabel.maximumNumberOfLines = 2
+
+        badgeLabel.font = .boldSystemFont(ofSize: 11)
+        badgeLabel.alignment = .center
+        badgeLabel.wantsLayer = true
+        badgeLabel.layer?.cornerRadius = 11
+        badgeLabel.layer?.masksToBounds = true
+        badgeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 92).isActive = true
+        badgeLabel.heightAnchor.constraint(equalToConstant: 24).isActive = true
+
+        progressIndicator.style = .spinning
+        progressIndicator.controlSize = .small
+        progressIndicator.isDisplayedWhenStopped = false
+    }
+
+    private func configureButtons() {
+        for button in [checkButton, applyAmmoButton, applyLunaButton, restoreButton, logButton, settingsButton] {
+            button.target = self
+            button.bezelStyle = .rounded
+            button.controlSize = .regular
+        }
+        checkButton.keyEquivalent = "\r"
+    }
+
+    private func makeHeroCard() -> NSView {
+        let titleRow = NSStackView(views: [progressIndicator, statusLabel])
+        titleRow.orientation = .horizontal
+        titleRow.alignment = .centerY
+        titleRow.spacing = 8
+
+        let textStack = NSStackView(views: [eyebrowLabel, titleRow, statusDetailLabel])
+        textStack.orientation = .vertical
+        textStack.alignment = .leading
+        textStack.spacing = 5
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let layout = NSStackView(views: [textStack, spacer, badgeLabel])
+        layout.orientation = .horizontal
+        layout.alignment = .top
+        layout.spacing = 16
+
+        return paddedCard(layout, background: .controlBackgroundColor, cornerRadius: 16, insets: NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18))
+    }
+
+    private func makeActionBar() -> NSView {
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let stack = NSStackView(views: [checkButton, applyAmmoButton, applyLunaButton, spacer, restoreButton, settingsButton, logButton])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 8
+
+        return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 14, insets: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+    }
+
     private func render(report: TrainerReadinessReport) {
         currentReadiness = report
-        statusLabel.stringValue = statusText(for: report)
+        let presentation = TrainerConsolePresentation(report: report, progressMessage: progressMessage)
+        statusLabel.stringValue = presentation.title
+        statusDetailLabel.stringValue = presentation.detail
+        badgeLabel.stringValue = presentation.badgeTitle
+        styleBadge(presentation.badgeStyle)
 
-        for view in checklistStack.arrangedSubviews {
-            checklistStack.removeArrangedSubview(view)
+        if progressMessage == nil {
+            progressIndicator.stopAnimation(nil)
+        } else {
+            progressIndicator.startAnimation(nil)
+        }
+
+        for view in summaryStack.arrangedSubviews {
+            summaryStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
 
-        for check in report.checks {
-            checklistStack.addArrangedSubview(checkRow(for: check))
+        for item in paths.configurationSummaryItems {
+            summaryStack.addArrangedSubview(summaryCard(for: item))
         }
 
         checkButton.isEnabled = !isRunningAction
-        applyButton.isEnabled = report.state == .applyReady && !isRunningAction
+        applyAmmoButton.isEnabled = report.canApplyAmmo && !isRunningAction
+        applyLunaButton.isEnabled = report.canApplyLunaFilament && !isRunningAction
         restoreButton.isEnabled = !isRunningAction
+        logButton.isEnabled = !isRunningAction
         settingsButton.isEnabled = !isRunningAction
     }
 
-    private func checkRow(for check: TrainerReadinessCheck) -> NSView {
-        let title = NSTextField(labelWithString: "\(mark(for: check.status)) \(check.title)")
-        title.font = .systemFont(ofSize: NSFont.systemFontSize)
+    private func summaryCard(for item: TrainerConfigurationSummaryItem) -> NSView {
+        let title = NSTextField(labelWithString: item.title)
+        title.font = .boldSystemFont(ofSize: 11)
+        title.textColor = .secondaryLabelColor
 
-        let detail = NSTextField(labelWithString: check.detail)
-        detail.textColor = .secondaryLabelColor
-        detail.lineBreakMode = .byTruncatingMiddle
-        detail.maximumNumberOfLines = 2
+        let detail = NSTextField(labelWithString: item.detail)
+        detail.font = .boldSystemFont(ofSize: 18)
+        detail.lineBreakMode = .byTruncatingTail
+        detail.maximumNumberOfLines = 1
 
         let stack = NSStackView(views: [title, detail])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 2
-        stack.widthAnchor.constraint(lessThanOrEqualToConstant: 500).isActive = true
-        return stack
+        stack.spacing = 5
+
+        return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 12, insets: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
     }
 
-    private func statusText(for report: TrainerReadinessReport) -> String {
-        switch report.state {
-        case .needsSetup:
-            return "설정이 필요합니다. Wine 경로와 bottle 이름을 확인하세요."
-        case .gameNotRunning:
-            return "PRAGMATA.exe를 찾지 못했습니다. 게임을 실행한 뒤 다시 확인하세요."
-        case .gameDetected:
-            return "게임은 감지됐지만 적용 대상 일부를 찾지 못했습니다."
-        case .applyReady:
-            return "적용 준비 완료"
-        case .failed(let message):
-            return "준비 상태 확인 실패: \(message)"
+    private func styleBadge(_ style: TrainerConsoleBadgeStyle) {
+        let background: NSColor
+        switch style {
+        case .offline:
+            background = .systemGray
+        case .scanning:
+            background = .systemBlue
+        case .ready:
+            background = .systemGreen
+        case .warning:
+            background = .systemOrange
+        case .error:
+            background = .systemRed
         }
+        badgeLabel.textColor = .white
+        badgeLabel.layer?.backgroundColor = cgColor(background)
     }
 
-    private func mark(for status: TrainerReadinessCheckStatus) -> String {
-        switch status {
-        case .passed: return "✅"
-        case .failed: return "❌"
-        case .pending: return "⏳"
-        }
+    private func paddedCard(
+        _ content: NSView,
+        background: NSColor,
+        border: NSColor = .separatorColor,
+        cornerRadius: CGFloat,
+        insets: NSEdgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
+    ) -> NSView {
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.wantsLayer = true
+        container.layer?.backgroundColor = cgColor(background)
+        container.layer?.cornerRadius = cornerRadius
+        container.layer?.borderWidth = border == .clear ? 0 : 1
+        container.layer?.borderColor = cgColor(border)
+
+        content.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: insets.left),
+            content.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -insets.right),
+            content.topAnchor.constraint(equalTo: container.topAnchor, constant: insets.top),
+            content.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -insets.bottom)
+        ])
+        return container
+    }
+
+    private func cgColor(_ color: NSColor) -> CGColor {
+        color.usingColorSpace(.deviceRGB)?.cgColor ?? color.cgColor
     }
 
     @objc private func checkReadiness() {
@@ -242,13 +353,18 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         guard setupReport.state != .needsSetup else { return }
 
         isRunningAction = true
+        progressMessage = "게임에 연결 중…"
         render(report: setupReport)
 
         Task { [weak self] in
             guard let self else { return }
             let ammoCommand = TrainerAction.scanAmmo.command(paths: paths)
             let lunaCommand = TrainerAction.scanLunaFilament.command(paths: paths)
+            progressMessage = "탄약 적용 위치 찾는 중…"
+            render(report: setupReport)
             let ammoResult = await TrainerProcessRunner.run(ammoCommand, actionTitle: TrainerAction.scanAmmo.title)
+            progressMessage = "Luna Filament 적용 위치 찾는 중…"
+            render(report: setupReport)
             let lunaResult = await TrainerProcessRunner.run(lunaCommand, actionTitle: TrainerAction.scanLunaFilament.title)
             let report = TrainerReadinessReport.classifyProbeOutputs(
                 setupReport: setupReport,
@@ -256,19 +372,31 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 lunaOutput: lunaResult.output
             )
             isRunningAction = false
+            progressMessage = nil
             render(report: report)
         }
     }
 
-    @objc private func applyValues() {
+    @objc private func applyAmmoValues() {
         guard let readiness = currentReadiness else { return }
-        let commands = TrainerActionPlan.applyCommands(paths: paths, readiness: readiness)
+        let commands = TrainerActionPlan.applyAmmoCommands(paths: paths, readiness: readiness)
         guard !commands.isEmpty else {
-            showError(title: "값 적용 불가", message: "준비 상태가 applyReady가 아닙니다. 먼저 준비 상태 확인을 실행하세요.")
+            showError(title: "Ammo 적용 불가", message: "먼저 게임에 연결해 Ammo 적용 위치를 확인하세요.")
             return
         }
-        guard confirm(title: "값을 적용할까요?", message: "탄약과 루나 필라멘트를 적용합니다. Luna Filament 목표값: \(paths.lunaFilamentTarget)") else { return }
-        run(commands: commands, title: "값 적용")
+        guard confirm(title: "Ammo를 적용할까요?", message: "Ammo 기능만 적용합니다.") else { return }
+        run(commands: commands, title: "Ammo 적용")
+    }
+
+    @objc private func applyLunaFilamentValues() {
+        guard let readiness = currentReadiness else { return }
+        let commands = TrainerActionPlan.applyLunaFilamentCommands(paths: paths, readiness: readiness)
+        guard !commands.isEmpty else {
+            showError(title: "Luna 적용 불가", message: "먼저 게임에 연결해 Luna Filament 적용 위치를 확인하세요.")
+            return
+        }
+        guard confirm(title: "Luna Filament를 적용할까요?", message: "Luna Filament 목표값 \(paths.lunaFilamentTarget)을 적용합니다.") else { return }
+        run(commands: commands, title: "Luna 적용")
     }
 
     @objc private func restoreValues() {
@@ -278,8 +406,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func run(commands: [TrainerCommand], title: String) {
         isRunningAction = true
+        progressMessage = "실행 중: \(title)"
         if let report = currentReadiness { render(report: report) }
-        statusLabel.stringValue = "실행 중: \(title)"
 
         Task { [weak self] in
             guard let self else { return }
@@ -290,6 +418,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 if !result.succeeded { break }
             }
             isRunningAction = false
+            progressMessage = nil
             if let report = currentReadiness { render(report: report) }
             showCommandResults(title: title, results: results)
         }
@@ -323,23 +452,50 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         let alert = NSAlert()
         alert.messageText = "설정"
-        alert.informativeText = "이 trainer에 필요한 정보만 설정합니다. PRAGMATA 폴더나 PRAGMATA.exe 위치는 필요하지 않습니다."
-        alert.addButton(withTitle: "Luna 목표값")
-        alert.addButton(withTitle: "Wine 자동 탐색")
+        alert.informativeText = "이 trainer에 필요한 값만 수정합니다. PRAGMATA 폴더나 PRAGMATA.exe 위치는 필요하지 않습니다."
+
+        let lunaInput = NSTextField(string: String(paths.lunaFilamentTarget))
+        let bottleInput = NSTextField(string: paths.bottleName)
+        let wineLabel = NSTextField(labelWithString: paths.wine.path)
+        wineLabel.lineBreakMode = .byTruncatingMiddle
+        wineLabel.maximumNumberOfLines = 1
+
+        lunaInput.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        bottleInput.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        wineLabel.widthAnchor.constraint(equalToConstant: 240).isActive = true
+
+        let form = NSGridView(views: [
+            [formLabel("Luna 목표값"), lunaInput],
+            [formLabel("Bottle 이름"), bottleInput],
+            [formLabel("Wine 경로"), wineLabel]
+        ])
+        form.columnSpacing = 8
+        form.rowSpacing = 8
+        form.column(at: 0).xPlacement = .trailing
+        form.column(at: 1).xPlacement = .fill
+        form.setFrameSize(NSSize(width: 360, height: 82))
+        alert.accessoryView = form
+
+        alert.addButton(withTitle: "저장")
         alert.addButton(withTitle: "Wine 선택")
-        alert.addButton(withTitle: "Bottle 이름")
+        alert.addButton(withTitle: "Wine 자동 탐색")
         alert.addButton(withTitle: "취소")
 
-        let selectedButton = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-        switch selectedButton {
-        case 0:
-            chooseLunaFilamentTarget()
-        case 1:
-            autoDetectWine()
-        case 2:
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            let trimmedLuna = lunaInput.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let lunaValue = Int(trimmedLuna), lunaValue >= 0 else {
+                showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
+                return
+            }
+            updateConfig { config in
+                config.lunaFilamentTarget = lunaValue
+                config.bottleName = bottleInput.stringValue
+            }
+        case .alertSecondButtonReturn:
             chooseWine()
-        case 3:
-            chooseBottleName()
+        case .alertThirdButtonReturn:
+            autoDetectWine()
         default:
             break
         }
@@ -365,44 +521,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func chooseBottleName() {
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        input.stringValue = paths.bottleName
-
-        let alert = NSAlert()
-        alert.messageText = "Bottle 이름"
-        alert.informativeText = "PRAGMATA가 실행되는 CrossOver bottle 이름만 입력하세요. 기본값은 Steam입니다."
-        alert.accessoryView = input
-        alert.addButton(withTitle: "저장")
-        alert.addButton(withTitle: "취소")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        updateConfig { config in
-            config.bottleName = input.stringValue
-        }
-    }
-
-    private func chooseLunaFilamentTarget() {
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        input.stringValue = String(paths.lunaFilamentTarget)
-
-        let alert = NSAlert()
-        alert.messageText = "Luna Filament 목표값"
-        alert.informativeText = "적용할 Luna Filament 값을 입력하세요. 9999로 제한하지 않습니다."
-        alert.accessoryView = input
-        alert.addButton(withTitle: "저장")
-        alert.addButton(withTitle: "취소")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        let trimmed = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let value = Int(trimmed), value >= 0 else {
-            showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
-            return
-        }
-
-        updateConfig { config in
-            config.lunaFilamentTarget = value
-        }
+    private func formLabel(_ value: String) -> NSTextField {
+        let label = NSTextField(labelWithString: value)
+        label.alignment = .right
+        label.textColor = .secondaryLabelColor
+        label.widthAnchor.constraint(equalToConstant: 84).isActive = true
+        return label
     }
 
     private func updateConfig(_ mutate: (inout TrainerUserConfig) -> Void) {

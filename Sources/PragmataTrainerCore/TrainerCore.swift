@@ -28,6 +28,7 @@ public struct PathDiagnostic: Equatable, Sendable {
 
 public enum TrainerReadinessState: Equatable, Sendable {
     case needsSetup
+    case notChecked
     case gameNotRunning
     case gameDetected
     case applyReady
@@ -63,6 +64,14 @@ public struct TrainerReadinessReport: Equatable, Sendable {
         self.logURL = logURL
     }
 
+    public var canApplyAmmo: Bool {
+        checks.contains { $0.title == "Ammo 적용 위치" && $0.status == .passed }
+    }
+
+    public var canApplyLunaFilament: Bool {
+        checks.contains { $0.title == "Luna Filament 적용 위치" && $0.status == .passed }
+    }
+
     public static func setup(paths: TrainerPaths, fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> TrainerReadinessReport {
         let wineOK = fileExists(paths.wine)
         let bottleOK = !paths.bottleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -71,11 +80,12 @@ public struct TrainerReadinessReport: Equatable, Sendable {
             TrainerReadinessCheck(title: "CrossOver wine", status: wineOK ? .passed : .failed, detail: paths.wine.path),
             TrainerReadinessCheck(title: "Bottle", status: bottleOK ? .passed : .failed, detail: paths.bottleName),
             TrainerReadinessCheck(title: "Trainer tools", status: toolsOK ? .passed : .failed, detail: paths.trainerToolRoot.path),
-            TrainerReadinessCheck(title: "Game process", status: .pending, detail: "Run readiness check to detect PRAGMATA.exe"),
-            TrainerReadinessCheck(title: "Memory access", status: .pending, detail: "Run readiness check to verify OpenProcess"),
-            TrainerReadinessCheck(title: "Apply targets", status: .pending, detail: "Run readiness check to scan ammo and Luna Filament")
+            TrainerReadinessCheck(title: "게임 실행", status: .pending, detail: "게임에 연결하면 PRAGMATA.exe 실행 여부를 확인합니다"),
+            TrainerReadinessCheck(title: "메모리 접근", status: .pending, detail: "게임에 연결하면 메모리 접근 권한을 확인합니다"),
+            TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "게임에 연결하면 Ammo 적용 위치를 찾습니다"),
+            TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "게임에 연결하면 Luna Filament 적용 위치를 찾습니다")
         ]
-        return TrainerReadinessReport(state: (wineOK && bottleOK && toolsOK) ? .gameNotRunning : .needsSetup, checks: checks)
+        return TrainerReadinessReport(state: (wineOK && bottleOK && toolsOK) ? .notChecked : .needsSetup, checks: checks)
     }
 
     public static func classifyProbeOutputs(setupReport: TrainerReadinessReport, ammoOutput: String, lunaOutput: String) -> TrainerReadinessReport {
@@ -91,33 +101,44 @@ public struct TrainerReadinessReport: Equatable, Sendable {
             || Self.integerValue(named: "direct_new", in: lunaOutput) > 0
             || Self.integerValue(named: "nonzero_candidates", in: lunaOutput) > 0
 
-        var checks = setupReport.checks.filter { $0.title != "Game process" && $0.title != "Memory access" && $0.title != "Apply targets" }
+        var checks = setupReport.checks.filter {
+            $0.title != "게임 실행"
+                && $0.title != "메모리 접근"
+                && $0.title != "Ammo 적용 위치"
+                && $0.title != "Luna Filament 적용 위치"
+        }
 
         if pidMissing {
-            checks.append(TrainerReadinessCheck(title: "Game process", status: .failed, detail: "PRAGMATA.exe was not found"))
-            checks.append(TrainerReadinessCheck(title: "Memory access", status: .pending, detail: "Start PRAGMATA and enter gameplay"))
-            checks.append(TrainerReadinessCheck(title: "Apply targets", status: .pending, detail: "Run readiness after the game is loaded"))
+            checks.append(TrainerReadinessCheck(title: "게임 실행", status: .failed, detail: "PRAGMATA.exe를 찾지 못했습니다"))
+            checks.append(TrainerReadinessCheck(title: "메모리 접근", status: .pending, detail: "PRAGMATA를 실행한 뒤 게임에 다시 연결하세요"))
+            checks.append(TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "게임 로드 후 다시 연결하세요"))
+            checks.append(TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "게임 로드 후 다시 연결하세요"))
             return TrainerReadinessReport(state: .gameNotRunning, checks: checks)
         }
 
-        checks.append(TrainerReadinessCheck(title: "Game process", status: .passed, detail: "PRAGMATA.exe detected by trainer"))
+        checks.append(TrainerReadinessCheck(title: "게임 실행", status: .passed, detail: "PRAGMATA.exe 실행 감지됨"))
 
         guard openOK else {
-            checks.append(TrainerReadinessCheck(title: "Memory access", status: .failed, detail: "OpenProcess failed"))
-            checks.append(TrainerReadinessCheck(title: "Apply targets", status: .pending, detail: "Memory access is required before scanning targets"))
-            return TrainerReadinessReport(state: .failed("Memory access failed"), checks: checks)
+            checks.append(TrainerReadinessCheck(title: "메모리 접근", status: .failed, detail: "OpenProcess 실패"))
+            checks.append(TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "메모리 접근 후 적용 위치를 찾을 수 있습니다"))
+            checks.append(TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "메모리 접근 후 적용 위치를 찾을 수 있습니다"))
+            return TrainerReadinessReport(state: .failed("메모리 접근 실패"), checks: checks)
         }
 
-        checks.append(TrainerReadinessCheck(title: "Memory access", status: .passed, detail: "open_process=ok"))
+        checks.append(TrainerReadinessCheck(title: "메모리 접근", status: .passed, detail: "메모리 접근 확인됨 (open_process=ok)"))
 
-        if ammoReady && lunaReady {
-            checks.append(TrainerReadinessCheck(title: "Apply targets", status: .passed, detail: "Ammo and Luna Filament targets found"))
-            return TrainerReadinessReport(state: .applyReady, checks: checks)
-        }
+        checks.append(TrainerReadinessCheck(
+            title: "Ammo 적용 위치",
+            status: ammoReady ? .passed : .failed,
+            detail: ammoReady ? "Ammo 적용 위치 확인됨" : "Ammo 적용 위치를 찾지 못했습니다"
+        ))
+        checks.append(TrainerReadinessCheck(
+            title: "Luna Filament 적용 위치",
+            status: lunaReady ? .passed : .failed,
+            detail: lunaReady ? "Luna Filament 적용 위치 확인됨" : "Luna Filament 적용 위치를 찾지 못했습니다"
+        ))
 
-        let missing = [ammoReady ? nil : "ammo", lunaReady ? nil : "Luna Filament"].compactMap { $0 }.joined(separator: ", ")
-        checks.append(TrainerReadinessCheck(title: "Apply targets", status: .failed, detail: "Missing targets: \(missing)"))
-        return TrainerReadinessReport(state: .gameDetected, checks: checks)
+        return TrainerReadinessReport(state: (ammoReady && lunaReady) ? .applyReady : .gameDetected, checks: checks)
     }
 
     private static func integerValue(named name: String, in output: String) -> Int {
@@ -139,6 +160,74 @@ public struct TrainerUserConfig: Codable, Equatable, Sendable {
         self.winePath = winePath?.nilIfEmpty
         self.bottleName = bottleName?.nilIfEmpty
         self.lunaFilamentTarget = lunaFilamentTarget.flatMap { $0 >= 0 ? $0 : nil }
+    }
+}
+
+public struct TrainerConfigurationSummaryItem: Equatable, Sendable {
+    public let title: String
+    public let detail: String
+
+    public init(title: String, detail: String) {
+        self.title = title
+        self.detail = detail
+    }
+}
+
+public enum TrainerConsoleBadgeStyle: Equatable, Sendable {
+    case offline
+    case scanning
+    case ready
+    case warning
+    case error
+}
+
+public struct TrainerConsolePresentation: Equatable, Sendable {
+    public let title: String
+    public let detail: String
+    public let badgeTitle: String
+    public let badgeStyle: TrainerConsoleBadgeStyle
+
+    public init(report: TrainerReadinessReport, progressMessage: String? = nil) {
+        if let progressMessage {
+            self.title = progressMessage
+            self.detail = "작업이 끝날 때까지 창을 열어 두세요."
+            self.badgeTitle = "SCANNING"
+            self.badgeStyle = .scanning
+            return
+        }
+
+        switch report.state {
+        case .needsSetup:
+            self.title = "설정이 필요합니다."
+            self.detail = "Wine 경로와 bottle 이름을 확인하세요."
+            self.badgeTitle = "NEEDS SETUP"
+            self.badgeStyle = .warning
+        case .notChecked:
+            self.title = "게임에 연결되지 않았습니다."
+            self.detail = "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다."
+            self.badgeTitle = "OFFLINE"
+            self.badgeStyle = .offline
+        case .gameNotRunning:
+            self.title = "게임을 찾지 못했습니다."
+            self.detail = "PRAGMATA를 실행한 뒤 다시 연결하세요."
+            self.badgeTitle = "OFFLINE"
+            self.badgeStyle = .warning
+        case .gameDetected:
+            self.title = "연결됨 — 일부 기능만 사용 가능"
+            self.detail = "활성화된 기능 버튼만 적용할 수 있습니다. 게임 화면을 바꾼 뒤 다시 연결하세요."
+            self.badgeTitle = "PARTIAL"
+            self.badgeStyle = .warning
+        case .applyReady:
+            self.title = "연결됨 — 개별 기능 사용 가능"
+            self.detail = "Ammo와 Luna Filament 적용 위치가 각각 확인됐습니다."
+            self.badgeTitle = "READY"
+            self.badgeStyle = .ready
+        case .failed(let message):
+            self.title = "게임 연결 실패"
+            self.detail = message
+            self.badgeTitle = "ERROR"
+            self.badgeStyle = .error
+        }
     }
 }
 
@@ -253,6 +342,14 @@ public struct TrainerPaths: Equatable, Sendable {
         ]
     }
 
+    public var configurationSummaryItems: [TrainerConfigurationSummaryItem] {
+        [
+            TrainerConfigurationSummaryItem(title: "Bottle", detail: bottleName),
+            TrainerConfigurationSummaryItem(title: "Luna 목표값", detail: String(lunaFilamentTarget)),
+            TrainerConfigurationSummaryItem(title: "Tools", detail: containsRequiredTrainerTools(trainerToolRoot) ? "Ready" : "Missing")
+        ]
+    }
+
     public func latestLog() -> URL? {
         Self.latestExistingLog(in: candidateLogs)
     }
@@ -361,12 +458,14 @@ public enum TrainerActionPlan {
         ]
     }
 
-    public static func applyCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
-        guard readiness.state == .applyReady else { return [] }
-        return [
-            TrainerAction.applyInfiniteAmmo.command(paths: paths),
-            TrainerAction.patchLunaFilament.command(paths: paths)
-        ]
+    public static func applyAmmoCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
+        guard readiness.canApplyAmmo else { return [] }
+        return [TrainerAction.applyInfiniteAmmo.command(paths: paths)]
+    }
+
+    public static func applyLunaFilamentCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
+        guard readiness.canApplyLunaFilament else { return [] }
+        return [TrainerAction.patchLunaFilament.command(paths: paths)]
     }
 
     public static func restoreCommands(paths: TrainerPaths) -> [TrainerCommand] {
