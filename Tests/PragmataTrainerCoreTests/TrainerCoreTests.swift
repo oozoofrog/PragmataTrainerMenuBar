@@ -8,6 +8,8 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertTrue(paths.trainer.path.hasSuffix("pragmata_win_trainer.exe"))
         XCTAssertTrue(paths.lunaPatch.path.hasSuffix("pragmata_luna_patch.exe"))
         XCTAssertTrue(paths.resourceProbe.path.hasSuffix("pragmata_resource_probe.exe"))
+        XCTAssertTrue(paths.processProbe.path.hasSuffix("pragmata_win_mem_probe.exe"))
+        XCTAssertTrue(paths.targetCacheURL.path.hasSuffix("target-address-cache.json"))
     }
 
     func testReadinessSetupStartsAsNotCheckedBeforeProcessScan() throws {
@@ -73,23 +75,23 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(presentation.badgeStyle, .ready)
     }
 
-    func testConsolePresentationShowsPartialHeroWhenOnlySomeApplyTargetsAreFound() {
+    func testConsolePresentationShowsConnectedHeroAfterFastProbe() {
         let report = TrainerReadinessReport(state: .gameDetected, checks: [])
 
         let presentation = TrainerConsolePresentation(report: report)
 
-        XCTAssertEqual(presentation.title, "연결됨 — 일부 기능만 사용 가능")
-        XCTAssertEqual(presentation.detail, "활성화된 기능 버튼만 적용할 수 있습니다. 게임 화면을 바꾼 뒤 다시 연결하세요.")
-        XCTAssertEqual(presentation.badgeTitle, "PARTIAL")
-        XCTAssertEqual(presentation.badgeStyle, .warning)
+        XCTAssertEqual(presentation.title, "연결됨 — 개별 적용 가능")
+        XCTAssertEqual(presentation.detail, "각 적용 버튼이 대상 위치를 찾고 바로 적용합니다.")
+        XCTAssertEqual(presentation.badgeTitle, "CONNECTED")
+        XCTAssertEqual(presentation.badgeStyle, .ready)
     }
 
     func testConsolePresentationShowsScanningHeroWhenProgressIsVisible() {
         let report = TrainerReadinessReport(state: .notChecked, checks: [])
 
-        let presentation = TrainerConsolePresentation(report: report, progressMessage: "탄약 적용 위치 찾는 중…")
+        let presentation = TrainerConsolePresentation(report: report, progressMessage: "게임 프로세스 확인 중…")
 
-        XCTAssertEqual(presentation.title, "탄약 적용 위치 찾는 중…")
+        XCTAssertEqual(presentation.title, "게임 프로세스 확인 중…")
         XCTAssertEqual(presentation.detail, "작업이 끝날 때까지 창을 열어 두세요.")
         XCTAssertEqual(presentation.badgeTitle, "SCANNING")
         XCTAssertEqual(presentation.badgeStyle, .scanning)
@@ -106,7 +108,7 @@ final class TrainerCoreTests: XCTestCase {
 
         let presentation = TrainerMenuPresentation(report: report, progressMessage: nil, isRunningAction: false)
 
-        XCTAssertEqual(presentation.statusTitle, "PARTIAL")
+        XCTAssertEqual(presentation.statusTitle, "CONNECTED")
         XCTAssertEqual(presentation.items.map(\.title), [
             "PRAGMATA Trainer 열기",
             "게임에 연결",
@@ -193,6 +195,43 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertNil(command.workingDirectory)
     }
 
+    func testApplyCommandsPassCachedAddressesWhenMemoryLayoutWasFoundBefore() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let tools = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        let wine = temp.appendingPathComponent("wine")
+        try Data().write(to: wine)
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam", lunaFilamentTarget: 22222)
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            userConfig: config,
+            workingDirectory: temp
+        )
+        let cache = TrainerMemoryAddressCache(
+            ammoAddresses: [
+                0x1000, 0x2000, 0x3000, 0x4000, 0x5000, 0x6000,
+                0x7000, 0x8000, 0x9000, 0xa000, 0xb000
+            ],
+            lunaFilamentValueAddress: 0x12345678
+        )
+
+        let ammoCommand = TrainerAction.applyInfiniteAmmo.command(paths: paths, cache: cache)
+        let lunaCommand = TrainerAction.patchLunaFilament.command(paths: paths, cache: cache)
+
+        XCTAssertEqual(ammoCommand.arguments, [
+            "--bottle", "Steam", "--", tools.appendingPathComponent("pragmata_win_trainer.exe").path,
+            "--infinite-ammo",
+            "--cached-ammo-addresses", "0x1000,0x2000,0x3000,0x4000,0x5000,0x6000,0x7000,0x8000,0x9000,0xa000,0xb000"
+        ])
+        XCTAssertEqual(lunaCommand.arguments, [
+            "--bottle", "Steam", "--", tools.appendingPathComponent("pragmata_luna_patch.exe").path,
+            "--patch-luna-filament", "22222",
+            "--cached-luna-value-address", "0x12345678"
+        ])
+    }
+
     func testLunaPatchUsesDynamicLocatorAndCallerProvidedTarget() throws {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         let source = try String(
@@ -207,6 +246,30 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertFalse(source.contains("static const int OLD_VALUE"))
         XCTAssertFalse(source.contains("static const int NEW_VALUE = 9999;"))
         XCTAssertFalse(source.contains("static const int RESTORE_VALUE"))
+    }
+
+    func testLunaPatchSupportsCachedValueAddressFastPath() throws {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let source = try String(
+            contentsOf: root.appendingPathComponent("TrainerTools/win_mem_probe/pragmata_luna_patch.c"),
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(source.contains("--cached-luna-value-address"))
+        XCTAssertTrue(source.contains("luna_cached_candidate"))
+        XCTAssertTrue(source.contains("fast_path=cache"))
+    }
+
+    func testAmmoTrainerSupportsCachedAddressFastPath() throws {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let source = try String(
+            contentsOf: root.appendingPathComponent("TrainerTools/win_mem_probe/pragmata_win_trainer.c"),
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(source.contains("--cached-ammo-addresses"))
+        XCTAssertTrue(source.contains("ammo_cached_summary"))
+        XCTAssertTrue(source.contains("fast_path=cache"))
     }
 
     func testDefaultsUseBundledTrainerToolsWhenPresent() throws {
@@ -427,6 +490,122 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertTrue(report.checks.contains { $0.title == "게임 실행" && $0.status == .failed })
     }
 
+    func testReadinessProbePlanUsesFastConnectionProbeOnly() {
+        let commands = TrainerActionPlan.readinessProbeCommands(paths: .defaults)
+
+        XCTAssertEqual(commands, [TrainerAction.probeProcess.command(paths: .defaults)])
+    }
+
+    func testConnectionProbeEnablesIndividualApplyWithoutTargetScan() {
+        let setup = TrainerReadinessReport(
+            state: .notChecked,
+            checks: [
+                TrainerReadinessCheck(title: "CrossOver wine", status: .passed, detail: "/wine"),
+                TrainerReadinessCheck(title: "Bottle", status: .passed, detail: "Steam"),
+                TrainerReadinessCheck(title: "Trainer tools", status: .passed, detail: "/tools")
+            ]
+        )
+
+        let report = TrainerReadinessReport.classifyConnectionProbeOutput(
+            setupReport: setup,
+            output: "target=PRAGMATA.exe\npid=2088\nopen_process=ok gle=0\nread_0x140000000=ok got=64 gle=0\nis_mz=yes\n"
+        )
+
+        XCTAssertEqual(report.state, .gameDetected)
+        XCTAssertTrue(report.checks.contains { $0.title == "메모리 접근" && $0.status == .passed })
+        XCTAssertTrue(report.checks.contains { $0.title == "Ammo 적용 위치" && $0.status == .pending })
+        XCTAssertTrue(report.checks.contains { $0.title == "Luna Filament 적용 위치" && $0.status == .pending })
+        XCTAssertTrue(report.canAttemptAmmoApply)
+        XCTAssertTrue(report.canAttemptLunaFilamentApply)
+        XCTAssertFalse(report.canApplyAmmo)
+        XCTAssertFalse(report.canApplyLunaFilament)
+    }
+
+    func testApplyPlansRunAfterConnectionProbeWithoutTargetScan() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "메모리 접근", status: .passed, detail: "메모리 접근 확인됨"),
+                TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "Ammo 적용 시 위치를 찾습니다"),
+                TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "Luna Filament 적용 시 위치를 찾습니다")
+            ]
+        )
+
+        XCTAssertEqual(TrainerActionPlan.applyAmmoCommands(paths: .defaults, readiness: report), [TrainerAction.applyInfiniteAmmo.command(paths: .defaults)])
+        XCTAssertEqual(TrainerActionPlan.applyLunaFilamentCommands(paths: .defaults, readiness: report), [TrainerAction.patchLunaFilament.command(paths: .defaults)])
+    }
+
+    func testApplyPlansUseCachedAddressesForFastRetry() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "메모리 접근", status: .passed, detail: "메모리 접근 확인됨")
+            ]
+        )
+        let cache = TrainerMemoryAddressCache(
+            ammoAddresses: [
+                0x1000, 0x2000, 0x3000, 0x4000, 0x5000, 0x6000,
+                0x7000, 0x8000, 0x9000, 0xa000, 0xb000
+            ],
+            lunaFilamentValueAddress: 0x12345678
+        )
+
+        XCTAssertEqual(
+            TrainerActionPlan.applyAmmoCommands(paths: .defaults, readiness: report, cache: cache),
+            [TrainerAction.applyInfiniteAmmo.command(paths: .defaults, cache: cache)]
+        )
+        XCTAssertEqual(
+            TrainerActionPlan.applyLunaFilamentCommands(paths: .defaults, readiness: report, cache: cache),
+            [TrainerAction.patchLunaFilament.command(paths: .defaults, cache: cache)]
+        )
+    }
+
+    func testMemoryAddressCacheExtractsTargetsFromTrainerOutput() {
+        let output = """
+        ammo_pattern=ammo_00 count=20 orig=1 boosted=0 infinite=0 writes=1 fails=0 first_orig=0x1000 first_boosted=0x0 first_infinite=0x0
+        ammo_pattern=ammo_01 count=8 orig=0 boosted=1 infinite=0 writes=1 fails=0 first_orig=0x0 first_boosted=0x2000 first_infinite=0x0
+        ammo_pattern=ammo_02 count=20 orig=0 boosted=0 infinite=1 writes=0 fails=0 first_orig=0x0 first_boosted=0x0 first_infinite=0x3000
+        luna_candidate hash_addr=0x12345674 value_addr=0x12345678 current_value=10354 context=...
+        """
+
+        let cache = TrainerMemoryAddressCache.empty.merging(output: output)
+
+        XCTAssertEqual(cache.ammoAddresses, [0x1000, 0x2000, 0x3000])
+        XCTAssertEqual(cache.lunaFilamentValueAddress, 0x12345678)
+    }
+
+    func testMemoryAddressCacheReplacesStaleAmmoCacheAfterFallbackFullScan() {
+        let oldCache = TrainerMemoryAddressCache(
+            ammoAddresses: [
+                0x1000, 0x2000, 0x3000, 0x4000, 0x5000, 0x6000,
+                0x7000, 0x8000, 0x9000, 0xa000, 0xb000
+            ],
+            lunaFilamentValueAddress: nil
+        )
+        let fallbackOutput = """
+        ammo_cached_target addr=0x1000 valid=no
+        ammo_cached_fallback reason=cache_miss
+        ammo_pattern=ammo_00 count=20 orig=1 boosted=0 infinite=0 writes=1 fails=0 first_orig=0x11000 first_boosted=0x0 first_infinite=0x0
+        ammo_pattern=ammo_01 count=8 orig=1 boosted=0 infinite=0 writes=1 fails=0 first_orig=0x12000 first_boosted=0x0 first_infinite=0x0
+        """
+
+        let cache = oldCache.merging(output: fallbackOutput)
+
+        XCTAssertEqual(cache.ammoAddresses, [0x11000, 0x12000])
+    }
+
+    func testMemoryAddressCacheStoreRoundTripsSmallInternalCache() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let url = temp.appendingPathComponent("target-address-cache.json")
+        let cache = TrainerMemoryAddressCache(ammoAddresses: [0x1000, 0x2000], lunaFilamentValueAddress: 0x12345678)
+
+        try TrainerMemoryAddressCacheStore.save(cache, to: url)
+        let loaded = TrainerMemoryAddressCacheStore.load(from: url)
+
+        XCTAssertEqual(loaded, cache)
+    }
+
     func testReadinessClassifiesOpenProcessOkWithoutTargetsAsGameDetected() {
         let setup = TrainerReadinessReport(
             state: .gameNotRunning,
@@ -553,6 +732,7 @@ final class TrainerCoreTests: XCTestCase {
         try Data().write(to: root.appendingPathComponent("pragmata_win_trainer.exe"))
         try Data().write(to: root.appendingPathComponent("pragmata_luna_patch.exe"))
         try Data().write(to: root.appendingPathComponent("pragmata_resource_probe.exe"))
+        try Data().write(to: root.appendingPathComponent("pragmata_win_mem_probe.exe"))
         return root
     }
 }

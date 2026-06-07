@@ -1,0 +1,152 @@
+<style>
+  .direction-grid { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:18px; align-items:stretch; }
+  .design-card { border:1px solid rgba(120,140,170,.25); border-radius:20px; overflow:hidden; background:rgba(255,255,255,.04); cursor:pointer; transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .design-card:hover { transform:translateY(-3px); border-color:rgba(90,180,255,.7); box-shadow:0 16px 42px rgba(0,0,0,.24); }
+  .design-card.selected { border-color:#52d7ff; box-shadow:0 0 0 2px rgba(82,215,255,.28), 0 22px 60px rgba(0,0,0,.32); }
+  .design-body { padding:16px; }
+  .mock-window { border-radius:16px; overflow:hidden; height:365px; border:1px solid rgba(255,255,255,.13); box-shadow:0 20px 55px rgba(0,0,0,.35); background:#10151d; }
+  .traffic { height:28px; display:flex; align-items:center; gap:6px; padding:0 12px; background:rgba(255,255,255,.08); }
+  .dot { width:10px; height:10px; border-radius:50%; }
+  .red { background:#ff5f57; } .yellow { background:#febc2e; } .green { background:#28c840; }
+  .mini-title { font-size:11px; letter-spacing:.08em; color:rgba(255,255,255,.55); margin-left:8px; font-weight:700; }
+  .pill { padding:5px 9px; border-radius:999px; font-size:10px; font-weight:800; letter-spacing:.05em; }
+  .btn { border-radius:11px; padding:9px 12px; font-size:11px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; }
+  .muted { color:rgba(255,255,255,.58); }
+  .small { font-size:11px; }
+  .preview-a { background:radial-gradient(circle at 18% 12%, rgba(30,190,255,.35), transparent 30%), radial-gradient(circle at 90% 82%, rgba(106,76,255,.28), transparent 32%), #070a10; color:#eefaff; padding:16px; height:337px; box-sizing:border-box; }
+  .preview-b { background:linear-gradient(180deg,#f8f9fb,#eceff5); color:#17202d; padding:16px; height:337px; box-sizing:border-box; }
+  .preview-c { background:#111319; color:#f4f7fb; padding:14px; height:337px; box-sizing:border-box; }
+  .hero-a { border:1px solid rgba(80,220,255,.35); background:linear-gradient(135deg,rgba(24,58,86,.9),rgba(17,20,34,.72)); border-radius:18px; padding:16px; position:relative; overflow:hidden; }
+  .hero-a:after { content:""; position:absolute; inset:-30px -80px auto auto; width:170px; height:170px; border-radius:50%; border:1px solid rgba(80,220,255,.2); }
+  .status-line { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .stat-a { background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:10px; }
+  .action-a { margin-top:12px; display:grid; gap:8px; }
+  .action-a .btn.primary { background:#35d7ff; color:#061119; }
+  .action-a .btn.secondary { background:rgba(255,255,255,.08); color:#d9f8ff; border:1px solid rgba(255,255,255,.12); }
+  .preview-b .hero { background:white; border:1px solid rgba(30,45,70,.09); border-radius:18px; padding:16px; box-shadow:0 12px 30px rgba(20,30,50,.08); }
+  .preview-b .pill { background:#e8f7ed; color:#118344; }
+  .preview-b .stat { background:white; border:1px solid rgba(30,45,70,.08); border-radius:15px; padding:11px; box-shadow:0 8px 22px rgba(20,30,50,.06); }
+  .preview-b .btn.primary { background:#0a84ff; color:white; }
+  .preview-b .btn.secondary { background:#eef1f5; color:#273449; }
+  .preview-c .layout { display:grid; grid-template-columns:118px 1fr; gap:12px; height:100%; }
+  .preview-c .sidebar { border-radius:16px; background:#1a1d26; padding:12px; border:1px solid rgba(255,255,255,.08); }
+  .preview-c .main { display:grid; grid-template-rows:auto 1fr auto; gap:10px; }
+  .preview-c .panel { border-radius:16px; background:#1b1f2a; border:1px solid rgba(255,255,255,.08); padding:12px; }
+  .preview-c .btn.primary { background:#37c978; color:#06110b; }
+  .preview-c .btn.danger { background:#302226; color:#ffb6bd; border:1px solid rgba(255,100,120,.28); }
+  .meter { height:6px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; margin-top:7px; }
+  .meter > div { height:100%; border-radius:999px; background:#37c978; }
+  @media (max-width: 1100px) { .direction-grid { grid-template-columns:1fr; } .mock-window { height:auto; } }
+</style>
+
+<h2>판매 가능한 수준의 PRAGMATA Trainer UI 방향 선택</h2>
+<p class="subtitle">현재 앱은 기능 중심입니다. 아래 3개 방향 중 실제 macOS AppKit으로 옮길 제품 톤을 골라주세요. 카드를 클릭해 선택할 수 있습니다.</p>
+
+<div class="direction-grid">
+  <div class="design-card card" data-choice="A Tactical Glass" onclick="toggleSelect(this)">
+    <div class="mock-window">
+      <div class="traffic"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span><span class="mini-title">PRAGMATA TRAINER // COMMAND DECK</span></div>
+      <div class="preview-a">
+        <div class="hero-a">
+          <div class="status-line">
+            <div>
+              <div class="small muted">SYSTEM LINK</div>
+              <h3 style="margin:4px 0 2px;font-size:25px;color:white;">Ready to Deploy</h3>
+              <div class="small muted">Process verified · Memory access confirmed</div>
+            </div>
+            <div class="pill" style="background:rgba(53,215,255,.16);color:#55e0ff;border:1px solid rgba(53,215,255,.4);">CONNECTED</div>
+          </div>
+          <div class="grid2">
+            <div class="stat-a"><div class="small muted">Bottle</div><strong>Steam</strong></div>
+            <div class="stat-a"><div class="small muted">Luna Target</div><strong>22222</strong></div>
+          </div>
+        </div>
+        <div class="action-a">
+          <div class="btn primary">Apply Luna Filament</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="btn secondary">Infinite Ammo</div>
+            <div class="btn secondary">Restore Ammo</div>
+          </div>
+          <div class="stat-a">
+            <div class="status-line"><span class="small muted">Fast cache</span><strong style="color:#8bf0ff;">Verified</strong></div>
+            <div class="meter"><div style="width:82%;background:#35d7ff;"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="design-body">
+      <h3>A. Tactical Glass — 추천</h3>
+      <p>게임 trainer답게 고급 sci‑fi 톤을 주되, 상태/적용/로그 흐름은 명확히 유지합니다. 판매용 개성 가장 강함.</p>
+    </div>
+  </div>
+
+  <div class="design-card card" data-choice="B Native Premium" onclick="toggleSelect(this)">
+    <div class="mock-window">
+      <div class="traffic" style="background:#f5f6f8;"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span><span class="mini-title" style="color:#667085;">PRAGMATA Trainer</span></div>
+      <div class="preview-b">
+        <div class="hero">
+          <div class="status-line">
+            <div>
+              <div class="small" style="color:#667085;font-weight:700;">PRAGMATA Trainer</div>
+              <h3 style="margin:4px 0 3px;font-size:25px;">Game connected</h3>
+              <div class="small" style="color:#667085;">You can apply each feature independently.</div>
+            </div>
+            <div class="pill">CONNECTED</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px;">
+          <div class="stat"><div class="small" style="color:#667085;">Bottle</div><strong>Steam</strong></div>
+          <div class="stat"><div class="small" style="color:#667085;">Luna</div><strong>22222</strong></div>
+          <div class="stat"><div class="small" style="color:#667085;">Tools</div><strong>Ready</strong></div>
+        </div>
+        <div style="margin-top:12px;display:grid;grid-template-columns:1.1fr 1.1fr .8fr;gap:8px;">
+          <div class="btn primary">Apply Ammo</div>
+          <div class="btn primary">Apply Luna</div>
+          <div class="btn secondary">Settings</div>
+        </div>
+        <div class="stat" style="margin-top:12px;">
+          <div class="small" style="color:#667085;">Last run</div>
+          <strong>Cache revalidated · no full scan needed</strong>
+        </div>
+      </div>
+    </div>
+    <div class="design-body">
+      <h3>B. Native Premium</h3>
+      <p>macOS 유틸리티답게 담백하고 신뢰감 있습니다. 판매용 “앱” 느낌은 좋지만 trainer 고유 분위기는 약합니다.</p>
+    </div>
+  </div>
+
+  <div class="design-card card" data-choice="C Operator Dashboard" onclick="toggleSelect(this)">
+    <div class="mock-window">
+      <div class="traffic"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span><span class="mini-title">OPERATOR DASHBOARD</span></div>
+      <div class="preview-c">
+        <div class="layout">
+          <div class="sidebar">
+            <div class="small muted">STATUS</div>
+            <h3 style="margin:8px 0;color:white;">Online</h3>
+            <div class="pill" style="background:#1e3a2a;color:#66df95;">SAFE</div>
+            <div style="margin-top:20px;font-size:11px;line-height:1.9;color:#aeb7c6;">Connect<br>Apply<br>Logs<br>Settings</div>
+          </div>
+          <div class="main">
+            <div class="panel">
+              <div class="status-line"><strong>Pre-flight checks</strong><span class="small muted">4/4 passed</span></div>
+              <div class="meter"><div style="width:100%;"></div></div>
+            </div>
+            <div class="panel">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div><div class="small muted">Ammo</div><h3 style="margin:5px 0;color:white;">Ready</h3><div class="btn primary">Apply</div></div>
+                <div><div class="small muted">Luna Filament</div><h3 style="margin:5px 0;color:white;">22222</h3><div class="btn primary">Apply</div></div>
+              </div>
+            </div>
+            <div class="panel"><div class="small muted">Last log</div><strong>Fallback scan completed · cache refreshed</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="design-body">
+      <h3>C. Operator Dashboard</h3>
+      <p>안전성/로그/검증을 전면에 둡니다. 신뢰감은 높지만 현재 작은 창에는 다소 복잡할 수 있습니다.</p>
+    </div>
+  </div>
+</div>

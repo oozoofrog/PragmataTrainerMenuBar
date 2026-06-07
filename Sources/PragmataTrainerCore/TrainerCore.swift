@@ -72,20 +72,68 @@ public struct TrainerReadinessReport: Equatable, Sendable {
         checks.contains { $0.title == "Luna Filament 적용 위치" && $0.status == .passed }
     }
 
+    public var canAttemptAmmoApply: Bool {
+        canApplyAmmo || hasMemoryAccess
+    }
+
+    public var canAttemptLunaFilamentApply: Bool {
+        canApplyLunaFilament || hasMemoryAccess
+    }
+
+    private var hasMemoryAccess: Bool {
+        checks.contains { $0.title == "메모리 접근" && $0.status == .passed }
+    }
+
     public static func setup(paths: TrainerPaths, fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> TrainerReadinessReport {
         let wineOK = fileExists(paths.wine)
         let bottleOK = !paths.bottleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let toolsOK = fileExists(paths.trainer) && fileExists(paths.lunaPatch) && fileExists(paths.resourceProbe)
+        let toolsOK = fileExists(paths.trainer) && fileExists(paths.lunaPatch) && fileExists(paths.resourceProbe) && fileExists(paths.processProbe)
         let checks = [
             TrainerReadinessCheck(title: "CrossOver wine", status: wineOK ? .passed : .failed, detail: paths.wine.path),
             TrainerReadinessCheck(title: "Bottle", status: bottleOK ? .passed : .failed, detail: paths.bottleName),
             TrainerReadinessCheck(title: "Trainer tools", status: toolsOK ? .passed : .failed, detail: paths.trainerToolRoot.path),
             TrainerReadinessCheck(title: "게임 실행", status: .pending, detail: "게임에 연결하면 PRAGMATA.exe 실행 여부를 확인합니다"),
             TrainerReadinessCheck(title: "메모리 접근", status: .pending, detail: "게임에 연결하면 메모리 접근 권한을 확인합니다"),
-            TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "게임에 연결하면 Ammo 적용 위치를 찾습니다"),
-            TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "게임에 연결하면 Luna Filament 적용 위치를 찾습니다")
+            TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "Ammo 적용 시 위치를 찾습니다"),
+            TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "Luna Filament 적용 시 위치를 찾습니다")
         ]
         return TrainerReadinessReport(state: (wineOK && bottleOK && toolsOK) ? .notChecked : .needsSetup, checks: checks)
+    }
+
+    public static func classifyConnectionProbeOutput(setupReport: TrainerReadinessReport, output: String) -> TrainerReadinessReport {
+        guard setupReport.state != .needsSetup else { return setupReport }
+
+        let pidMissing = output.contains("pid=0") || output.localizedCaseInsensitiveContains("PRAGMATA.exe was not found")
+        let openOK = output.contains("open_process=ok")
+
+        var checks = setupReport.checks.filter {
+            $0.title != "게임 실행"
+                && $0.title != "메모리 접근"
+                && $0.title != "Ammo 적용 위치"
+                && $0.title != "Luna Filament 적용 위치"
+        }
+
+        if pidMissing {
+            checks.append(TrainerReadinessCheck(title: "게임 실행", status: .failed, detail: "PRAGMATA.exe를 찾지 못했습니다"))
+            checks.append(TrainerReadinessCheck(title: "메모리 접근", status: .pending, detail: "PRAGMATA를 실행한 뒤 게임에 다시 연결하세요"))
+            checks.append(TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "게임 로드 후 적용할 수 있습니다"))
+            checks.append(TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "게임 로드 후 적용할 수 있습니다"))
+            return TrainerReadinessReport(state: .gameNotRunning, checks: checks)
+        }
+
+        checks.append(TrainerReadinessCheck(title: "게임 실행", status: .passed, detail: "PRAGMATA.exe 실행 감지됨"))
+
+        guard openOK else {
+            checks.append(TrainerReadinessCheck(title: "메모리 접근", status: .failed, detail: "OpenProcess 실패"))
+            checks.append(TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "메모리 접근 확인 후 적용할 수 있습니다"))
+            checks.append(TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "메모리 접근 확인 후 적용할 수 있습니다"))
+            return TrainerReadinessReport(state: .failed("메모리 접근 실패"), checks: checks)
+        }
+
+        checks.append(TrainerReadinessCheck(title: "메모리 접근", status: .passed, detail: "메모리 접근 확인됨 (open_process=ok)"))
+        checks.append(TrainerReadinessCheck(title: "Ammo 적용 위치", status: .pending, detail: "Ammo 적용 시 위치를 찾습니다"))
+        checks.append(TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .pending, detail: "Luna Filament 적용 시 위치를 찾습니다"))
+        return TrainerReadinessReport(state: .gameDetected, checks: checks)
     }
 
     public static func classifyProbeOutputs(setupReport: TrainerReadinessReport, ammoOutput: String, lunaOutput: String) -> TrainerReadinessReport {
@@ -150,6 +198,7 @@ public struct TrainerReadinessReport: Equatable, Sendable {
 }
 
 public let defaultLunaFilamentTarget = 9999
+private let requiredAmmoCacheAddressCount = 11
 
 public struct TrainerUserConfig: Codable, Equatable, Sendable {
     public var winePath: String?
@@ -160,6 +209,116 @@ public struct TrainerUserConfig: Codable, Equatable, Sendable {
         self.winePath = winePath?.nilIfEmpty
         self.bottleName = bottleName?.nilIfEmpty
         self.lunaFilamentTarget = lunaFilamentTarget.flatMap { $0 >= 0 ? $0 : nil }
+    }
+}
+
+public struct TrainerMemoryAddressCache: Codable, Equatable, Sendable {
+    public static let empty = TrainerMemoryAddressCache()
+
+    public var ammoAddresses: [UInt64]
+    public var lunaFilamentValueAddress: UInt64?
+
+    public init(ammoAddresses: [UInt64] = [], lunaFilamentValueAddress: UInt64? = nil) {
+        self.ammoAddresses = Self.uniqueNonzero(ammoAddresses)
+        self.lunaFilamentValueAddress = lunaFilamentValueAddress.flatMap { $0 == 0 ? nil : $0 }
+    }
+
+    public var hasCompleteAmmoCache: Bool {
+        ammoAddresses.count >= requiredAmmoCacheAddressCount
+    }
+
+    public func merging(output: String) -> TrainerMemoryAddressCache {
+        var next = self
+        var scannedAmmoAddresses: [UInt64] = []
+        var validCachedAmmoAddresses: [UInt64] = []
+        for line in output.split(whereSeparator: \.isNewline).map(String.init) {
+            if line.hasPrefix("ammo_pattern=") {
+                for key in ["first_orig", "first_boosted", "first_infinite", "addr"] {
+                    if let value = Self.hexValue(named: key, in: line), value != 0 {
+                        scannedAmmoAddresses.append(value)
+                    }
+                }
+            } else if line.hasPrefix("ammo_cached_target") && !line.contains("valid=no") {
+                for key in ["first_orig", "first_boosted", "first_infinite", "addr"] {
+                    if let value = Self.hexValue(named: key, in: line), value != 0 {
+                        validCachedAmmoAddresses.append(value)
+                    }
+                }
+            }
+
+            if line.hasPrefix("luna_candidate") || line.hasPrefix("luna_cached_candidate") {
+                let currentValue = Self.intValue(named: "current_value", in: line)
+                if currentValue != 0, let valueAddress = Self.hexValue(named: "value_addr", in: line), valueAddress != 0 {
+                    next.lunaFilamentValueAddress = valueAddress
+                }
+            }
+        }
+        if !scannedAmmoAddresses.isEmpty {
+            next.ammoAddresses = Self.uniqueNonzero(scannedAmmoAddresses)
+        } else if !validCachedAmmoAddresses.isEmpty {
+            next.ammoAddresses = Self.uniqueNonzero(validCachedAmmoAddresses)
+        } else {
+            next.ammoAddresses = Self.uniqueNonzero(next.ammoAddresses)
+        }
+        return next
+    }
+
+    fileprivate var ammoCacheArgument: String? {
+        guard hasCompleteAmmoCache else { return nil }
+        return ammoAddresses.prefix(requiredAmmoCacheAddressCount).map(Self.hexString).joined(separator: ",")
+    }
+
+    fileprivate var lunaFilamentCacheArgument: String? {
+        lunaFilamentValueAddress.map(Self.hexString)
+    }
+
+    private static func uniqueNonzero(_ values: [UInt64]) -> [UInt64] {
+        var seen = Set<UInt64>()
+        var result: [UInt64] = []
+        for value in values where value != 0 {
+            if seen.insert(value).inserted {
+                result.append(value)
+            }
+        }
+        return result
+    }
+
+    private static func hexString(_ value: UInt64) -> String {
+        "0x" + String(value, radix: 16)
+    }
+
+    private static func hexValue(named name: String, in line: String) -> UInt64? {
+        guard let raw = tokenValue(named: name, in: line) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: ",;"))
+        if trimmed.hasPrefix("0x") || trimmed.hasPrefix("0X") {
+            return UInt64(trimmed.dropFirst(2), radix: 16)
+        }
+        return UInt64(trimmed, radix: 16)
+    }
+
+    private static func intValue(named name: String, in line: String) -> Int? {
+        guard let raw = tokenValue(named: name, in: line) else { return nil }
+        return Int(raw.trimmingCharacters(in: CharacterSet(charactersIn: ",;")))
+    }
+
+    private static func tokenValue(named name: String, in line: String) -> String? {
+        let prefix = "\(name)="
+        return line.split(separator: " ").first { $0.hasPrefix(prefix) }.map {
+            String($0.dropFirst(prefix.count))
+        }
+    }
+}
+
+public enum TrainerMemoryAddressCacheStore {
+    public static func load(from url: URL) -> TrainerMemoryAddressCache {
+        guard let data = try? Data(contentsOf: url) else { return .empty }
+        return (try? JSONDecoder().decode(TrainerMemoryAddressCache.self, from: data)) ?? .empty
+    }
+
+    public static func save(_ cache: TrainerMemoryAddressCache, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try JSONEncoder.sortedPrettyPrinted.encode(cache)
+        try data.write(to: url, options: .atomic)
     }
 }
 
@@ -213,10 +372,10 @@ public struct TrainerConsolePresentation: Equatable, Sendable {
             self.badgeTitle = "OFFLINE"
             self.badgeStyle = .warning
         case .gameDetected:
-            self.title = "연결됨 — 일부 기능만 사용 가능"
-            self.detail = "활성화된 기능 버튼만 적용할 수 있습니다. 게임 화면을 바꾼 뒤 다시 연결하세요."
-            self.badgeTitle = "PARTIAL"
-            self.badgeStyle = .warning
+            self.title = "연결됨 — 개별 적용 가능"
+            self.detail = "각 적용 버튼이 대상 위치를 찾고 바로 적용합니다."
+            self.badgeTitle = "CONNECTED"
+            self.badgeStyle = .ready
         case .applyReady:
             self.title = "연결됨 — 개별 기능 사용 가능"
             self.detail = "Ammo와 Luna Filament 적용 위치가 각각 확인됐습니다."
@@ -266,8 +425,8 @@ public struct TrainerMenuPresentation: Equatable, Sendable {
         self.items = [
             TrainerMenuItemPresentation(title: "PRAGMATA Trainer 열기", action: .openWindow, isEnabled: true),
             TrainerMenuItemPresentation(title: "게임에 연결", action: .checkReadiness, isEnabled: actionsEnabled),
-            TrainerMenuItemPresentation(title: "Ammo 적용…", action: .applyAmmo, isEnabled: report.canApplyAmmo && actionsEnabled),
-            TrainerMenuItemPresentation(title: "Luna 적용…", action: .applyLunaFilament, isEnabled: report.canApplyLunaFilament && actionsEnabled),
+            TrainerMenuItemPresentation(title: "Ammo 적용…", action: .applyAmmo, isEnabled: report.canAttemptAmmoApply && actionsEnabled),
+            TrainerMenuItemPresentation(title: "Luna 적용…", action: .applyLunaFilament, isEnabled: report.canAttemptLunaFilamentApply && actionsEnabled),
             TrainerMenuItemPresentation(title: "탄약 원복…", action: .restoreAmmo, isEnabled: actionsEnabled),
             TrainerMenuItemPresentation(title: "설정…", action: .openSettings, isEnabled: actionsEnabled),
             TrainerMenuItemPresentation(title: "마지막 로그", action: .openLastLog, isEnabled: actionsEnabled),
@@ -329,9 +488,11 @@ public struct TrainerPaths: Equatable, Sendable {
     public let trainer: URL
     public let lunaPatch: URL
     public let resourceProbe: URL
+    public let processProbe: URL
     public let lunaFilamentTarget: Int
     public let menubarLastLog: URL
     public let configURL: URL
+    public let targetCacheURL: URL
 
     public init(
         wine: URL,
@@ -340,9 +501,11 @@ public struct TrainerPaths: Equatable, Sendable {
         trainer: URL,
         lunaPatch: URL,
         resourceProbe: URL,
+        processProbe: URL,
         lunaFilamentTarget: Int,
         menubarLastLog: URL,
-        configURL: URL
+        configURL: URL,
+        targetCacheURL: URL
     ) {
         self.wine = wine
         self.bottleName = bottleName
@@ -350,9 +513,11 @@ public struct TrainerPaths: Equatable, Sendable {
         self.trainer = trainer
         self.lunaPatch = lunaPatch
         self.resourceProbe = resourceProbe
+        self.processProbe = processProbe
         self.lunaFilamentTarget = lunaFilamentTarget
         self.menubarLastLog = menubarLastLog
         self.configURL = configURL
+        self.targetCacheURL = targetCacheURL
     }
 
     public static let defaults: TrainerPaths = makeDefaults()
@@ -378,7 +543,8 @@ public struct TrainerPaths: Equatable, Sendable {
         let wine = userConfig?.winePath.map { URL(fileURLWithPath: $0) }
             ?? environment["PRAGMATA_CROSSOVER_WINE"]?.nilIfEmpty.map { URL(fileURLWithPath: $0) }
             ?? findWine(homeDirectory: homeDirectory, environment: environment, crossoverAppCandidates: crossoverAppCandidates)
-        let log = appSupportDirectory(homeDirectory: homeDirectory).appendingPathComponent("_codex_pragmata_menubar_last.log")
+        let appSupport = appSupportDirectory(homeDirectory: homeDirectory)
+        let log = appSupport.appendingPathComponent("_codex_pragmata_menubar_last.log")
 
         return TrainerPaths(
             wine: wine,
@@ -387,9 +553,11 @@ public struct TrainerPaths: Equatable, Sendable {
             trainer: trainerToolRoot.appendingPathComponent("pragmata_win_trainer.exe"),
             lunaPatch: trainerToolRoot.appendingPathComponent("pragmata_luna_patch.exe"),
             resourceProbe: trainerToolRoot.appendingPathComponent("pragmata_resource_probe.exe"),
+            processProbe: trainerToolRoot.appendingPathComponent("pragmata_win_mem_probe.exe"),
             lunaFilamentTarget: lunaFilamentTarget,
             menubarLastLog: log,
-            configURL: configURL
+            configURL: configURL,
+            targetCacheURL: appSupport.appendingPathComponent("target-address-cache.json")
         )
     }
 
@@ -404,7 +572,9 @@ public struct TrainerPaths: Equatable, Sendable {
             PathDiagnostic(label: "Ammo trainer", url: trainer, exists: fileExists(trainer)),
             PathDiagnostic(label: "Luna filament patcher", url: lunaPatch, exists: fileExists(lunaPatch)),
             PathDiagnostic(label: "Resource probe", url: resourceProbe, exists: fileExists(resourceProbe)),
-            PathDiagnostic(label: "Config file", url: configURL, exists: fileExists(configURL))
+            PathDiagnostic(label: "Process probe", url: processProbe, exists: fileExists(processProbe)),
+            PathDiagnostic(label: "Config file", url: configURL, exists: fileExists(configURL)),
+            PathDiagnostic(label: "Target cache", url: targetCacheURL, exists: fileExists(targetCacheURL))
         ]
     }
 
@@ -507,7 +677,8 @@ public struct TrainerPaths: Equatable, Sendable {
 private let requiredTrainerToolNames = [
     "pragmata_win_trainer.exe",
     "pragmata_luna_patch.exe",
-    "pragmata_resource_probe.exe"
+    "pragmata_resource_probe.exe",
+    "pragmata_win_mem_probe.exe"
 ]
 
 private func containsRequiredTrainerTools(_ root: URL) -> Bool {
@@ -519,29 +690,37 @@ private func containsRequiredTrainerTools(_ root: URL) -> Bool {
 public enum TrainerActionPlan {
     public static func readinessProbeCommands(paths: TrainerPaths) -> [TrainerCommand] {
         [
-            TrainerAction.scanAmmo.command(paths: paths),
-            TrainerAction.scanLunaFilament.command(paths: paths)
+            TrainerAction.probeProcess.command(paths: paths)
         ]
     }
 
-    public static func applyAmmoCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
-        guard readiness.canApplyAmmo else { return [] }
-        return [TrainerAction.applyInfiniteAmmo.command(paths: paths)]
+    public static func applyAmmoCommands(
+        paths: TrainerPaths,
+        readiness: TrainerReadinessReport,
+        cache: TrainerMemoryAddressCache = .empty
+    ) -> [TrainerCommand] {
+        guard readiness.canAttemptAmmoApply else { return [] }
+        return [TrainerAction.applyInfiniteAmmo.command(paths: paths, cache: cache)]
     }
 
-    public static func applyLunaFilamentCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
-        guard readiness.canApplyLunaFilament else { return [] }
-        return [TrainerAction.patchLunaFilament.command(paths: paths)]
+    public static func applyLunaFilamentCommands(
+        paths: TrainerPaths,
+        readiness: TrainerReadinessReport,
+        cache: TrainerMemoryAddressCache = .empty
+    ) -> [TrainerCommand] {
+        guard readiness.canAttemptLunaFilamentApply else { return [] }
+        return [TrainerAction.patchLunaFilament.command(paths: paths, cache: cache)]
     }
 
-    public static func restoreCommands(paths: TrainerPaths) -> [TrainerCommand] {
+    public static func restoreCommands(paths: TrainerPaths, cache: TrainerMemoryAddressCache = .empty) -> [TrainerCommand] {
         [
-            TrainerAction.restoreAmmo.command(paths: paths)
+            TrainerAction.restoreAmmo.command(paths: paths, cache: cache)
         ]
     }
 }
 
 public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
+    case probeProcess
     case applyInfiniteAmmo
     case restoreAmmo
     case scanAmmo
@@ -553,6 +732,8 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
+        case .probeProcess:
+            return "게임 연결 확인"
         case .applyInfiniteAmmo:
             return "탄약 9999 적용"
         case .restoreAmmo:
@@ -572,21 +753,35 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .applyInfiniteAmmo, .restoreAmmo, .patchLunaFilament:
             return true
-        case .scanAmmo, .scanLunaFilament, .scanResourcePairsNonzero:
+        case .probeProcess, .scanAmmo, .scanLunaFilament, .scanResourcePairsNonzero:
             return false
         }
     }
 
-    public func command(paths: TrainerPaths) -> TrainerCommand {
+    public func command(paths: TrainerPaths, cache: TrainerMemoryAddressCache = .empty) -> TrainerCommand {
         switch self {
+        case .probeProcess:
+            return wineCommand(executable: paths.processProbe, arguments: [], paths: paths)
         case .applyInfiniteAmmo:
-            return wineCommand(executable: paths.trainer, arguments: ["--infinite-ammo"], paths: paths)
+            var arguments = ["--infinite-ammo"]
+            if let cacheArgument = cache.ammoCacheArgument {
+                arguments += ["--cached-ammo-addresses", cacheArgument]
+            }
+            return wineCommand(executable: paths.trainer, arguments: arguments, paths: paths)
         case .restoreAmmo:
-            return wineCommand(executable: paths.trainer, arguments: ["--restore-ammo"], paths: paths)
+            var arguments = ["--restore-ammo"]
+            if let cacheArgument = cache.ammoCacheArgument {
+                arguments += ["--cached-ammo-addresses", cacheArgument]
+            }
+            return wineCommand(executable: paths.trainer, arguments: arguments, paths: paths)
         case .scanAmmo:
             return wineCommand(executable: paths.trainer, arguments: ["--scan-ammo"], paths: paths)
         case .patchLunaFilament:
-            return wineCommand(executable: paths.lunaPatch, arguments: ["--patch-luna-filament", String(paths.lunaFilamentTarget)], paths: paths)
+            var arguments = ["--patch-luna-filament", String(paths.lunaFilamentTarget)]
+            if let cacheArgument = cache.lunaFilamentCacheArgument {
+                arguments += ["--cached-luna-value-address", cacheArgument]
+            }
+            return wineCommand(executable: paths.lunaPatch, arguments: arguments, paths: paths)
         case .scanLunaFilament:
             return wineCommand(executable: paths.lunaPatch, arguments: ["--scan-luna-filament"], paths: paths)
         case .scanResourcePairsNonzero:

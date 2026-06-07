@@ -6,12 +6,14 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <errno.h>
 
 #define MODE_SCAN_AMMO 0
 #define MODE_BOOST_AMMO 1
 #define MODE_INFINITE_AMMO 2
 #define MODE_RESTORE_AMMO 3
 #define MODE_SCAN_REWARDS 4
+#define MAX_CACHED_AMMO_ADDRESSES 64
 
 typedef struct {
     const char* id;
@@ -156,7 +158,7 @@ static int is_readable_protect(DWORD protect) {
 }
 
 static void print_usage(void) {
-    printf("usage: pragmata_win_trainer.exe --scan-ammo | --patch-ammo | --patch-ammo-infinite | --infinite-ammo | --restore-ammo | --scan-rewards\n");
+    printf("usage: pragmata_win_trainer.exe --scan-ammo | --patch-ammo [--cached-ammo-addresses <addr,...>] | --patch-ammo-infinite [--cached-ammo-addresses <addr,...>] | --infinite-ammo [--cached-ammo-addresses <addr,...>] | --restore-ammo [--cached-ammo-addresses <addr,...>] | --scan-rewards\n");
     printf("  --patch-ammo           original max-ammo arrays -> boosted arrays\n");
     printf("  --patch-ammo-infinite  original/boosted max-ammo arrays -> 9999 arrays\n");
     printf("  --infinite-ammo        alias for --patch-ammo-infinite\n");
@@ -186,6 +188,117 @@ static SIZE_T max_pattern_bytes(void) {
     }
     if (max_pat_bytes < sizeof(int)) max_pat_bytes = sizeof(int);
     return max_pat_bytes;
+}
+
+static int parse_address(const char* text, uintptr_t* out) {
+    errno = 0;
+    char* end = NULL;
+    unsigned long long value = strtoull(text, &end, 0);
+    if (errno || end == text || *end != '\0' || value == 0) return 0;
+    *out = (uintptr_t)value;
+    return 1;
+}
+
+static SIZE_T parse_address_list(const char* text, uintptr_t* out, SIZE_T max_count) {
+    SIZE_T count = 0;
+    const char* start = text;
+    while (*start && count < max_count) {
+        const char* comma = strchr(start, ',');
+        SIZE_T len = comma ? (SIZE_T)(comma - start) : strlen(start);
+        if (len > 0 && len < 64) {
+            char token[64];
+            memcpy(token, start, len);
+            token[len] = '\0';
+            uintptr_t value = 0;
+            if (parse_address(token, &value)) {
+                int duplicate = 0;
+                for (SIZE_T i = 0; i < count; ++i) {
+                    if (out[i] == value) {
+                        duplicate = 1;
+                        break;
+                    }
+                }
+                if (!duplicate) out[count++] = value;
+            }
+        }
+        if (!comma) break;
+        start = comma + 1;
+    }
+    return count;
+}
+
+static const char* state_name(int state) {
+    switch (state) {
+    case 1: return "original";
+    case 2: return "boosted";
+    case 3: return "infinite";
+    default: return "unknown";
+    }
+}
+
+static int try_cached_ammo_addresses(HANDLE proc, int mode, const uintptr_t* addresses, SIZE_T address_count) {
+    if (address_count < AMMO_PATTERN_COUNT) return 0;
+
+    SIZE_T max_bytes = max_pattern_bytes();
+    unsigned char* buf = (unsigned char*)malloc(max_bytes);
+    if (!buf) return 0;
+
+    unsigned long long valid = 0, writes = 0, fails = 0;
+    for (SIZE_T a = 0; a < address_count; ++a) {
+        int matched = 0;
+        for (SIZE_T p = 0; p < AMMO_PATTERN_COUNT; ++p) {
+            const Pattern3Entry* pat = &AMMO_PATTERNS[p];
+            SIZE_T bytes = pat->count * sizeof(int);
+            SIZE_T got = 0;
+            BOOL ok = ReadProcessMemory(proc, (LPCVOID)addresses[a], buf, bytes, &got);
+            if (!ok || got != bytes) continue;
+
+            int state = 0;
+            const int* replacement = NULL;
+            if (memcmp(buf, pat->original, bytes) == 0) {
+                state = 1;
+                if (mode == MODE_BOOST_AMMO) replacement = pat->boosted;
+                else if (mode == MODE_INFINITE_AMMO) replacement = pat->infinite;
+            } else if (memcmp(buf, pat->boosted, bytes) == 0) {
+                state = 2;
+                if (mode == MODE_INFINITE_AMMO) replacement = pat->infinite;
+                else if (mode == MODE_RESTORE_AMMO) replacement = pat->original;
+            } else if (memcmp(buf, pat->infinite, bytes) == 0) {
+                state = 3;
+                if (mode == MODE_RESTORE_AMMO) replacement = pat->original;
+            }
+
+            if (!state) continue;
+
+            matched = 1;
+            valid++;
+            printf("ammo_cached_target addr=0x%llx pattern=%s state=%s\n",
+                (unsigned long long)addresses[a],
+                pat->id,
+                state_name(state));
+
+            if (replacement) {
+                SIZE_T written = 0;
+                BOOL wok = WriteProcessMemory(proc, (LPVOID)addresses[a], replacement, bytes, &written);
+                if (wok && written == bytes) writes++; else fails++;
+            }
+            break;
+        }
+
+        if (!matched) {
+            printf("ammo_cached_target addr=0x%llx valid=no\n", (unsigned long long)addresses[a]);
+        }
+    }
+
+    printf("ammo_cached_summary addresses=%llu required=%llu valid=%llu writes=%llu fails=%llu fast_path=cache\n",
+        (unsigned long long)address_count,
+        (unsigned long long)AMMO_PATTERN_COUNT,
+        valid,
+        writes,
+        fails);
+
+    free(buf);
+    return valid >= (unsigned long long)AMMO_PATTERN_COUNT && fails == 0;
 }
 
 static int scan_memory(HANDLE proc, int mode) {
@@ -335,6 +448,8 @@ static int scan_memory(HANDLE proc, int mode) {
 int main(int argc, char** argv) {
     if (argc < 2) { print_usage(); return 1; }
     int mode = -1;
+    uintptr_t cached_ammo_addresses[MAX_CACHED_AMMO_ADDRESSES];
+    SIZE_T cached_ammo_address_count = 0;
     if (strcmp(argv[1], "--scan-ammo") == 0) mode = MODE_SCAN_AMMO;
     else if (strcmp(argv[1], "--patch-ammo") == 0) mode = MODE_BOOST_AMMO;
     else if (strcmp(argv[1], "--patch-ammo-infinite") == 0) mode = MODE_INFINITE_AMMO;
@@ -342,6 +457,21 @@ int main(int argc, char** argv) {
     else if (strcmp(argv[1], "--restore-ammo") == 0) mode = MODE_RESTORE_AMMO;
     else if (strcmp(argv[1], "--scan-rewards") == 0) mode = MODE_SCAN_REWARDS;
     else { print_usage(); return 1; }
+
+    for (int i = 2; i < argc; ++i) {
+        if (strcmp(argv[i], "--cached-ammo-addresses") == 0) {
+            if (i + 1 >= argc) {
+                print_usage();
+                return 1;
+            }
+            cached_ammo_address_count = parse_address_list(
+                argv[i + 1],
+                cached_ammo_addresses,
+                MAX_CACHED_AMMO_ADDRESSES
+            );
+            ++i;
+        }
+    }
 
     DWORD pid = find_process_id("PRAGMATA.exe");
     printf("pid=%lu\n", (unsigned long)pid);
@@ -353,6 +483,13 @@ int main(int argc, char** argv) {
     HANDLE proc = OpenProcess(access, FALSE, pid);
     printf("open_process=%s gle=%lu\n", proc ? "ok" : "fail", (unsigned long)GetLastError());
     if (!proc) return 3;
+    if (cached_ammo_address_count > 0 && (mode == MODE_BOOST_AMMO || mode == MODE_INFINITE_AMMO || mode == MODE_RESTORE_AMMO)) {
+        if (try_cached_ammo_addresses(proc, mode, cached_ammo_addresses, cached_ammo_address_count)) {
+            CloseHandle(proc);
+            return 0;
+        }
+        printf("ammo_cached_fallback reason=cache_miss\n");
+    }
     int rc = scan_memory(proc, mode);
     CloseHandle(proc);
     return rc;

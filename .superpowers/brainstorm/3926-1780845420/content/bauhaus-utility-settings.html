@@ -1,0 +1,176 @@
+<style>
+  .bauhaus-wrap { display:grid; gap:18px; }
+  .bauhaus-note { border-left:6px solid #e5484d; padding:12px 14px; background:#fff; color:#111; box-shadow:0 1px 0 rgba(0,0,0,.1); }
+  .layout-options { display:grid; grid-template-columns:1.15fr .85fr; gap:18px; align-items:start; }
+  .choice-card { border:2px solid #111; background:#f7f4ec; color:#111; border-radius:0; cursor:pointer; transition:transform .12s ease, box-shadow .12s ease; }
+  .choice-card:hover { transform:translateY(-2px); box-shadow:8px 8px 0 #111; }
+  .choice-card.selected { box-shadow:8px 8px 0 #e5484d; border-color:#e5484d; }
+  .choice-title { display:flex; justify-content:space-between; align-items:center; gap:12px; border-bottom:2px solid #111; padding:12px 14px; background:#fff; }
+  .choice-title h3 { margin:0; font-size:18px; }
+  .tag { display:inline-flex; align-items:center; padding:4px 8px; border:2px solid #111; background:#ffd43b; font-size:10px; font-weight:900; letter-spacing:.06em; }
+  .mock-app { padding:14px; background:#f7f4ec; }
+  .mock-window { border:2px solid #111; background:#faf8f1; box-shadow:6px 6px 0 #111; }
+  .bar { height:30px; border-bottom:2px solid #111; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:11px; font-weight:900; letter-spacing:.08em; background:#fff; }
+  .dots { display:flex; gap:5px; }
+  .dot { width:10px; height:10px; border-radius:50%; border:2px solid #111; }
+  .red { background:#e5484d; } .yellow { background:#ffd43b; } .blue { background:#2f6fed; }
+  .content { padding:14px; }
+  .headline { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:end; border-bottom:2px solid #111; padding-bottom:12px; }
+  .headline h2 { margin:0; font-size:26px; letter-spacing:-.04em; line-height:1; color:#111; }
+  .status { border:2px solid #111; padding:7px 10px; font-weight:900; background:#9ce29c; }
+  .settings-grid { display:grid; grid-template-columns:150px 1fr 110px; border:2px solid #111; border-bottom:0; margin-top:14px; }
+  .cell { border-bottom:2px solid #111; padding:10px; min-height:42px; display:flex; align-items:center; }
+  .label { font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.06em; background:#fff; }
+  .value { font-size:13px; font-weight:800; background:#f7f4ec; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .action { justify-content:center; background:#fff; }
+  .button { border:2px solid #111; padding:7px 9px; font-weight:900; background:#fff; font-size:11px; box-shadow:3px 3px 0 #111; }
+  .button.primary { background:#2f6fed; color:#fff; }
+  .button.warn { background:#ffd43b; }
+  .button.apply { background:#111; color:#fff; }
+  .button.disabled { color:#777; background:#ddd; box-shadow:none; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  .panel { border:2px solid #111; background:#fff; padding:12px; }
+  .panel h4 { margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.04em; }
+  .apply-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:10px; }
+  .foot-log { margin-top:12px; border-top:2px solid #111; padding-top:10px; font-size:11px; font-family:ui-monospace, Menlo, monospace; }
+  .wizard { padding:14px; display:grid; gap:12px; }
+  .step { border:2px solid #111; background:#fff; padding:12px; display:grid; grid-template-columns:38px 1fr auto; gap:10px; align-items:center; }
+  .num { width:28px; height:28px; border-radius:50%; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:900; }
+  .step h4 { margin:0; font-size:14px; }
+  .step p { margin:2px 0 0; font-size:11px; color:#444; }
+  .mini-summary { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .mini { border:2px solid #111; padding:8px; background:#fff; font-size:11px; }
+  .caption { padding:12px 14px 14px; border-top:2px solid #111; background:#fff; }
+  .caption p { margin:6px 0 0; }
+  @media (max-width: 1100px) { .layout-options { grid-template-columns:1fr; } }
+</style>
+
+<div class="bauhaus-wrap">
+  <div>
+    <h2>Bauhaus Utility Direction: 설정 선택이 중심인 PRAGMATA Trainer</h2>
+    <p class="subtitle">장식은 최소화하고, 사용자가 실제로 선택/수정해야 하는 값들을 한 화면에 노출합니다. 목표는 “어디를 고쳐야 하는지 3초 안에 보이는 trainer”입니다.</p>
+  </div>
+
+  <div class="bauhaus-note">
+    <strong>디자인 원칙:</strong> 기능이 형태를 결정합니다. 상태 badge보다 설정 rows가 우선이고, “자동 감지됨/직접 선택/수정/재설정”을 같은 행에서 해결합니다.
+  </div>
+
+  <div class="layout-options">
+    <div class="choice-card card" data-choice="A Settings Matrix" onclick="toggleSelect(this)">
+      <div class="choice-title">
+        <h3>A. Settings Matrix — 추천</h3>
+        <span class="tag">FASTEST</span>
+      </div>
+      <div class="mock-app">
+        <div class="mock-window">
+          <div class="bar">
+            <span>PRAGMATA TRAINER</span>
+            <div class="dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot blue"></span></div>
+          </div>
+          <div class="content">
+            <div class="headline">
+              <div>
+                <h2>Setup first.<br>Apply second.</h2>
+                <div style="margin-top:6px;font-size:12px;">필요한 정보만 확인하고, 각 기능은 별도 실행합니다.</div>
+              </div>
+              <div class="status">READY</div>
+            </div>
+
+            <div class="settings-grid">
+              <div class="cell label">Wine</div>
+              <div class="cell value">/Volumes/eyedisk/Applications/CrossOver.app/…/wine</div>
+              <div class="cell action"><span class="button">선택</span></div>
+
+              <div class="cell label">Bottle</div>
+              <div class="cell value">Steam <span style="font-size:11px;color:#555;">· 자동 감지</span></div>
+              <div class="cell action"><span class="button">변경</span></div>
+
+              <div class="cell label">Luna Target</div>
+              <div class="cell value">22222 <span style="font-size:11px;color:#555;">· 직접 수정 가능</span></div>
+              <div class="cell action"><span class="button warn">수정</span></div>
+
+              <div class="cell label">Address Cache</div>
+              <div class="cell value">Luna cached · Ammo partial <span style="font-size:11px;color:#555;">· 실패 시 full scan</span></div>
+              <div class="cell action"><span class="button">초기화</span></div>
+            </div>
+
+            <div class="two">
+              <div class="panel">
+                <h4>Connection</h4>
+                <div style="font-size:12px;">PRAGMATA.exe · memory access</div>
+                <div style="margin-top:10px;"><span class="button primary">게임 연결 확인</span></div>
+              </div>
+              <div class="panel">
+                <h4>Apply</h4>
+                <div class="apply-row">
+                  <span class="button apply">Ammo</span>
+                  <span class="button apply">Luna</span>
+                  <span class="button">Restore</span>
+                </div>
+              </div>
+            </div>
+            <div class="foot-log">last: cache revalidated → luna applied · log 열기</div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">
+        <strong>핵심:</strong> 모든 설정값이 table row로 보이고, 각 row에 직접 액션이 붙습니다.
+        <p>판매용으로는 가장 덜 헷갈립니다. 현재 AppKit 구조에도 가장 쉽게 옮길 수 있습니다.</p>
+      </div>
+    </div>
+
+    <div class="choice-card card" data-choice="B Guided Setup" onclick="toggleSelect(this)">
+      <div class="choice-title">
+        <h3>B. Guided Setup</h3>
+        <span class="tag">FIRST RUN</span>
+      </div>
+      <div class="mock-app">
+        <div class="mock-window">
+          <div class="bar">
+            <span>PRAGMATA TRAINER SETUP</span>
+            <div class="dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot blue"></span></div>
+          </div>
+          <div class="wizard">
+            <div class="headline">
+              <div>
+                <h2>Choose.<br>Verify.<br>Apply.</h2>
+                <div style="margin-top:6px;font-size:12px;">처음 사용자를 단계적으로 안내합니다.</div>
+              </div>
+              <div class="status">STEP 2/4</div>
+            </div>
+
+            <div class="step">
+              <div class="num">1</div>
+              <div><h4>CrossOver Wine</h4><p>자동 감지된 경로를 확인하거나 직접 선택합니다.</p></div>
+              <span class="button">선택</span>
+            </div>
+            <div class="step">
+              <div class="num">2</div>
+              <div><h4>Bottle</h4><p>PRAGMATA가 실행 중인 bottle을 선택합니다.</p></div>
+              <span class="button warn">Steam</span>
+            </div>
+            <div class="step">
+              <div class="num">3</div>
+              <div><h4>Luna Target</h4><p>적용할 Luna Filament 값을 입력합니다.</p></div>
+              <span class="button">22222</span>
+            </div>
+            <div class="step">
+              <div class="num">4</div>
+              <div><h4>Verify Game</h4><p>게임 프로세스와 메모리 접근을 확인합니다.</p></div>
+              <span class="button primary">확인</span>
+            </div>
+
+            <div class="mini-summary">
+              <div class="mini"><strong>장점</strong><br>처음 사용자가 덜 헤맴</div>
+              <div class="mini"><strong>단점</strong><br>반복 사용자는 클릭이 많음</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">
+        <strong>핵심:</strong> 첫 실행 경험은 좋지만, trainer를 자주 켜는 사용자는 답답할 수 있습니다.
+        <p>설정 실수가 많다면 보조 onboarding으로만 쓰는 편이 좋습니다.</p>
+      </div>
+    </div>
+  </div>
+</div>

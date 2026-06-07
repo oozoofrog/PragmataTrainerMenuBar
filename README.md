@@ -34,6 +34,7 @@ The Windows trainer processes find the running game process by the process name 
 
 - Runs the bundled Windows-side ammo trainer inside the configured CrossOver bottle.
 - Runs the bundled Luna Filament scanner/patcher. The scanner locates the target from the Luna Filament hash/structure, not from a fixed current value.
+- Caches previously found Ammo/Luna memory addresses and revalidates them before falling back to a full memory scan.
 - Runs read-only ammo/resource scans.
 - Opens the latest trainer log.
 - Installs the macOS window app to `~/Applications` by default.
@@ -46,6 +47,7 @@ The Windows trainer processes find the running game process by the process name 
 - It does not auto-patch anything on launch.
 - It does not search for or require the PRAGMATA game folder.
 - It does not use a fixed Luna Filament restore value; Luna values can change, so the default restore flow only restores ammo.
+- It does not blindly trust cached memory addresses; cached addresses are read/signature-checked first, and stale cache falls back to a normal scan.
 - It includes the experimental upgrade-part patch binaries for transparency, but default apply/restore actions exclude them until a stable changed-value scan confirms the address structure.
 
 ## Build and launch
@@ -155,15 +157,15 @@ export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
 2. Launch this app.
 3. Use the main window or the trainer icon in the macOS menu bar for the same trainer actions.
 4. Check the console cards for `Bottle`, `Luna 목표값`, and `Tools`. Click `설정…` if the Luna target, Wine path, or bottle name needs adjustment.
-5. Click `게임에 연결` to verify the game process, memory access, and apply locations. This does not write values.
+5. Click `게임에 연결` to verify the game process and memory access quickly. This does not scan apply locations or write values.
 6. Watch the status badge:
    - `OFFLINE`: click `게임에 연결`, or launch PRAGMATA if the game is not running.
    - `NEEDS SETUP`: fix `winePath` or `bottleName` in `설정…`.
-   - `SCANNING`: wait while the trainer checks process, memory access, and apply locations.
-   - `PARTIAL`: at least one target was found. Only the available feature button is enabled.
-   - `READY`: both `Ammo 적용…` and `Luna 적용…` are enabled.
-7. Click `Ammo 적용…` to apply the ammo feature only.
-8. Click `Luna 적용…` to apply the configured Luna Filament target only.
+   - `SCANNING`: wait while the trainer checks the game connection or runs an apply action.
+   - `CONNECTED`: process and memory access are confirmed. `Ammo 적용…` and `Luna 적용…` are enabled, and each button finds its own target during apply.
+   - `READY`: both apply target locations were found by an explicit scan/diagnostic path.
+7. Click `Ammo 적용…` to apply the ammo feature only. The first successful full scan stores target addresses, and later runs try those cached addresses first.
+8. Click `Luna 적용…` to apply the configured Luna Filament target only. The first successful full scan stores the Luna value address, and later runs revalidate it before scanning again.
 9. Use `탄약 원복…` to restore ammo. Luna Filament is not restored to a hardcoded value.
 
 The app writes its last captured action log to:
@@ -172,13 +174,21 @@ The app writes its last captured action log to:
 ~/Library/Application Support/PragmataTrainerMenuBar/_codex_pragmata_menubar_last.log
 ```
 
+It also stores the internal fast-apply address cache at:
+
+```text
+~/Library/Application Support/PragmataTrainerMenuBar/target-address-cache.json
+```
+
+Delete that cache file to force the next apply action to run a full target scan.
+
 ## Window actions
 
 The main window exposes the normal app controls directly:
 
-- `게임에 연결`: refresh Wine, bottle, bundled tools, PRAGMATA process, memory access, and apply-location checks. This is verification only.
-- `Ammo 적용…`: confirm and run the ammo trainer only. This is enabled only when the ammo target location was found.
-- `Luna 적용…`: confirm and write the configured Luna Filament target only. This is enabled only when the Luna Filament target location was found.
+- `게임에 연결`: refresh Wine, bottle, bundled tools, PRAGMATA process, and memory access. This is fast verification only; it does not pre-scan Ammo or Luna Filament locations.
+- `Ammo 적용…`: confirm and run the ammo trainer only. This is enabled after process/memory access is confirmed, then revalidates cached ammo addresses or finds the ammo target during apply.
+- `Luna 적용…`: confirm and write the configured Luna Filament target only. This is enabled after process/memory access is confirmed, then revalidates the cached Luna Filament address or finds the target during apply.
 - `탄약 원복…`: confirm and restore ammo. Luna Filament has no fixed baseline restore value.
 - `마지막 로그`: open the latest captured trainer log.
 - `설정…`: open the settings form described above.
@@ -196,7 +206,7 @@ While the app is running, the macOS menu bar shows the trainer icon. It provides
 - `마지막 로그`
 - `종료`
 
-The menu bar actions use the same readiness rules as the main window buttons. For example, `Ammo 적용…` is enabled only after the ammo target location is found.
+The menu bar actions use the same readiness rules as the main window buttons. For example, `Ammo 적용…` and `Luna 적용…` are enabled after process/memory access is confirmed, and each action performs its own target search during apply.
 
 ## Validate locally
 

@@ -104,6 +104,7 @@ private enum TrainerProcessRunner {
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var paths = TrainerPaths.liveDefaults()
+    private var targetCache = TrainerMemoryAddressCache.empty
     private var currentReadiness: TrainerReadinessReport?
     private var isRunningAction = false
     private var progressMessage: String?
@@ -126,6 +127,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        targetCache = TrainerMemoryAddressCacheStore.load(from: paths.targetCacheURL)
         buildWindow()
         configureStatusItem()
         render(report: TrainerReadinessReport.setup(paths: paths))
@@ -305,8 +307,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         checkButton.isEnabled = !isRunningAction
-        applyAmmoButton.isEnabled = report.canApplyAmmo && !isRunningAction
-        applyLunaButton.isEnabled = report.canApplyLunaFilament && !isRunningAction
+        applyAmmoButton.isEnabled = report.canAttemptAmmoApply && !isRunningAction
+        applyLunaButton.isEnabled = report.canAttemptLunaFilamentApply && !isRunningAction
         restoreButton.isEnabled = !isRunningAction
         logButton.isEnabled = !isRunningAction
         settingsButton.isEnabled = !isRunningAction
@@ -444,6 +446,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func checkReadiness() {
         paths = TrainerPaths.liveDefaults()
+        targetCache = TrainerMemoryAddressCacheStore.load(from: paths.targetCacheURL)
         let setupReport = TrainerReadinessReport.setup(paths: paths)
         render(report: setupReport)
         guard setupReport.state != .needsSetup else { return }
@@ -454,18 +457,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Task { [weak self] in
             guard let self else { return }
-            let ammoCommand = TrainerAction.scanAmmo.command(paths: paths)
-            let lunaCommand = TrainerAction.scanLunaFilament.command(paths: paths)
-            progressMessage = "탄약 적용 위치 찾는 중…"
+            let probeCommand = TrainerAction.probeProcess.command(paths: paths)
+            progressMessage = "게임 프로세스 확인 중…"
             render(report: setupReport)
-            let ammoResult = await TrainerProcessRunner.run(ammoCommand, actionTitle: TrainerAction.scanAmmo.title)
-            progressMessage = "Luna Filament 적용 위치 찾는 중…"
-            render(report: setupReport)
-            let lunaResult = await TrainerProcessRunner.run(lunaCommand, actionTitle: TrainerAction.scanLunaFilament.title)
-            let report = TrainerReadinessReport.classifyProbeOutputs(
+            let probeResult = await TrainerProcessRunner.run(probeCommand, actionTitle: TrainerAction.probeProcess.title)
+            let report = TrainerReadinessReport.classifyConnectionProbeOutput(
                 setupReport: setupReport,
-                ammoOutput: ammoResult.output,
-                lunaOutput: lunaResult.output
+                output: probeResult.output
             )
             isRunningAction = false
             progressMessage = nil
@@ -475,29 +473,35 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func applyAmmoValues() {
         guard let readiness = currentReadiness else { return }
-        let commands = TrainerActionPlan.applyAmmoCommands(paths: paths, readiness: readiness)
+        let commands = TrainerActionPlan.applyAmmoCommands(paths: paths, readiness: readiness, cache: targetCache)
         guard !commands.isEmpty else {
-            showError(title: "Ammo 적용 불가", message: "먼저 게임에 연결해 Ammo 적용 위치를 확인하세요.")
+            showError(title: "Ammo 적용 불가", message: "먼저 게임에 연결해 PRAGMATA 프로세스와 메모리 접근을 확인하세요.")
             return
         }
-        guard confirm(title: "Ammo를 적용할까요?", message: "Ammo 기능만 적용합니다.") else { return }
+        let message = targetCache.hasCompleteAmmoCache
+            ? "Ammo 기능만 적용합니다. 이전 주소 cache를 먼저 재검증하고 실패 시 다시 검색합니다."
+            : "Ammo 기능만 적용합니다. 적용 중 대상 위치를 찾습니다."
+        guard confirm(title: "Ammo를 적용할까요?", message: message) else { return }
         run(commands: commands, title: "Ammo 적용")
     }
 
     @objc private func applyLunaFilamentValues() {
         guard let readiness = currentReadiness else { return }
-        let commands = TrainerActionPlan.applyLunaFilamentCommands(paths: paths, readiness: readiness)
+        let commands = TrainerActionPlan.applyLunaFilamentCommands(paths: paths, readiness: readiness, cache: targetCache)
         guard !commands.isEmpty else {
-            showError(title: "Luna 적용 불가", message: "먼저 게임에 연결해 Luna Filament 적용 위치를 확인하세요.")
+            showError(title: "Luna 적용 불가", message: "먼저 게임에 연결해 PRAGMATA 프로세스와 메모리 접근을 확인하세요.")
             return
         }
-        guard confirm(title: "Luna Filament를 적용할까요?", message: "Luna Filament 목표값 \(paths.lunaFilamentTarget)을 적용합니다.") else { return }
+        let message = targetCache.lunaFilamentValueAddress == nil
+            ? "적용 중 대상 위치를 찾고 Luna Filament 목표값 \(paths.lunaFilamentTarget)을 적용합니다."
+            : "이전 주소 cache를 먼저 재검증하고 실패 시 다시 검색한 뒤 Luna Filament 목표값 \(paths.lunaFilamentTarget)을 적용합니다."
+        guard confirm(title: "Luna Filament를 적용할까요?", message: message) else { return }
         run(commands: commands, title: "Luna 적용")
     }
 
     @objc private func restoreValues() {
         guard confirm(title: "탄약을 원복할까요?", message: "Luna Filament는 고정 원복값이 없어서 자동 원복하지 않습니다.") else { return }
-        run(commands: TrainerActionPlan.restoreCommands(paths: paths), title: "탄약 원복")
+        run(commands: TrainerActionPlan.restoreCommands(paths: paths, cache: targetCache), title: "탄약 원복")
     }
 
     private func run(commands: [TrainerCommand], title: String) {
@@ -515,9 +519,18 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             isRunningAction = false
             progressMessage = nil
+            updateTargetCache(from: results)
             if let report = currentReadiness { render(report: report) }
             showCommandResults(title: title, results: results)
         }
+    }
+
+    private func updateTargetCache(from results: [ProcessRunResult]) {
+        let combinedOutput = results.map(\.output).joined(separator: "\n")
+        let updated = targetCache.merging(output: combinedOutput)
+        guard updated != targetCache else { return }
+        targetCache = updated
+        try? TrainerMemoryAddressCacheStore.save(updated, to: paths.targetCacheURL)
     }
 
     private func showCommandResults(title: String, results: [ProcessRunResult]) {

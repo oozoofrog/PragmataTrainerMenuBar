@@ -111,8 +111,64 @@ static int parse_target_value(const char* text, int* out) {
     return 1;
 }
 
+static int parse_address(const char* text, uintptr_t* out) {
+    errno = 0;
+    char* end = NULL;
+    unsigned long long value = strtoull(text, &end, 0);
+    if (errno || end == text || *end != '\0' || value == 0) return 0;
+    *out = (uintptr_t)value;
+    return 1;
+}
+
 static void print_usage(void) {
-    printf("usage: pragmata_luna_patch.exe --scan-luna-filament | --patch-luna-filament <target_value> | --restore-luna-filament <target_value>\n");
+    printf("usage: pragmata_luna_patch.exe --scan-luna-filament | --patch-luna-filament <target_value> [--cached-luna-value-address <addr>] | --restore-luna-filament <target_value> [--cached-luna-value-address <addr>]\n");
+}
+
+static int try_cached_luna_value_address(HANDLE proc, LunaMode mode, int target_value, int has_target, uintptr_t value_addr) {
+    const SIZE_T context_ints = 17;
+    const SIZE_T context_bytes = context_ints * sizeof(int);
+    if (value_addr < sizeof(uint32_t) + 8 * sizeof(int)) return 0;
+
+    uintptr_t hash_addr = value_addr - sizeof(uint32_t);
+    uintptr_t context_addr = hash_addr - 8 * sizeof(int);
+    unsigned char context[17 * sizeof(int)];
+    SIZE_T got = 0;
+    BOOL ok = ReadProcessMemory(proc, (LPCVOID)context_addr, context, context_bytes, &got);
+    if (!ok || got != context_bytes) {
+        printf("luna_cached_candidate value_addr=0x%llx valid=no reason=read_failed\n", (unsigned long long)value_addr);
+        return 0;
+    }
+
+    SIZE_T index = 8 * sizeof(int);
+    uint32_t hash = 0;
+    memcpy(&hash, context + index, sizeof(uint32_t));
+    if (hash != LUNA_FILAMENT_HASH || !has_luna_filament_signature(context, context_bytes, index)) {
+        printf("luna_cached_candidate value_addr=0x%llx valid=no reason=signature_mismatch\n", (unsigned long long)value_addr);
+        return 0;
+    }
+
+    int current_value = 0;
+    memcpy(&current_value, context + index + sizeof(uint32_t), sizeof(int));
+    printf(
+        "luna_cached_candidate hash_addr=0x%llx value_addr=0x%llx current_value=%d valid=yes\n",
+        (unsigned long long)hash_addr,
+        (unsigned long long)value_addr,
+        current_value
+    );
+
+    if (mode == MODE_SCAN) return 1;
+    if (!has_target || current_value == 0) return 0;
+
+    SIZE_T written = 0;
+    BOOL wok = WriteProcessMemory(proc, (LPVOID)value_addr, &target_value, sizeof(int), &written);
+    unsigned long long writes = (wok && written == sizeof(int)) ? 1 : 0;
+    unsigned long long fails = writes ? 0 : 1;
+    printf("luna_scan_summary regions=0 readable=0 scanned_mb_approx=0 candidates=1 nonzero_candidates=%u writes=%llu fails=%llu target_value=%d fast_path=cache\n",
+        current_value != 0 ? 1 : 0,
+        writes,
+        fails,
+        target_value);
+    return writes == 1;
 }
 
 static int scan_or_patch(HANDLE proc, LunaMode mode, int target_value, int has_target) {
@@ -211,6 +267,7 @@ int main(int argc, char** argv) {
     LunaMode mode = MODE_SCAN;
     int target_value = 0;
     int has_target = 0;
+    uintptr_t cached_luna_value_address = 0;
     if (strcmp(argv[1], "--scan-luna-filament") == 0) {
         mode = MODE_SCAN;
     } else if (strcmp(argv[1], "--patch-luna-filament") == 0) {
@@ -226,6 +283,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    for (int i = 2; i < argc; ++i) {
+        if (strcmp(argv[i], "--cached-luna-value-address") == 0) {
+            if (i + 1 >= argc || !parse_address(argv[i + 1], &cached_luna_value_address)) {
+                print_usage();
+                return 1;
+            }
+            ++i;
+        }
+    }
+
     DWORD pid = find_process_id("PRAGMATA.exe");
     printf("pid=%lu\n", (unsigned long)pid);
     if (!pid) return 2;
@@ -234,6 +301,13 @@ int main(int argc, char** argv) {
     HANDLE proc = OpenProcess(access, FALSE, pid);
     printf("open_process=%s gle=%lu\n", proc ? "ok" : "fail", (unsigned long)GetLastError());
     if (!proc) return 3;
+    if (cached_luna_value_address && mode != MODE_SCAN) {
+        if (try_cached_luna_value_address(proc, mode, target_value, has_target, cached_luna_value_address)) {
+            CloseHandle(proc);
+            return 0;
+        }
+        printf("luna_cached_fallback reason=cache_miss\n");
+    }
     int rc = scan_or_patch(proc, mode, target_value, has_target);
     CloseHandle(proc);
     return rc;
