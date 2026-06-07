@@ -53,13 +53,60 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "Tools", detail: "Ready")))
     }
 
+    func testSettingsMatrixRowsExposeRequiredRuntimeValues() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        _ = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        let wine = temp.appendingPathComponent("CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine")
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam", lunaFilamentTarget: 22222)
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            userConfig: config,
+            workingDirectory: temp
+        )
+        let cache = TrainerMemoryAddressCache(ammoAddresses: [0x1000, 0x2000], lunaFilamentValueAddress: 0x12345678)
+
+        let rows = TrainerSettingsMatrixPresentation(paths: paths, cache: cache).rows
+
+        XCTAssertEqual(rows.map(\.title), ["Wine", "Bottle", "Luna Target", "Address Cache"])
+        XCTAssertEqual(rows.map(\.actionTitle), ["선택", "변경", "수정", "초기화"])
+        XCTAssertTrue(rows[0].detail.contains("wine"))
+        XCTAssertEqual(rows[1].detail, "Steam")
+        XCTAssertEqual(rows[2].detail, "22222")
+        XCTAssertEqual(rows[3].detail, "부분 cache · 실패 시 full scan")
+    }
+
+    func testAddressCacheSummaryStatesForSettingsMatrix() {
+        XCTAssertEqual(TrainerMemoryAddressCache.empty.summaryTitle, "없음 · 첫 적용 시 full scan")
+        XCTAssertEqual(
+            TrainerMemoryAddressCache(ammoAddresses: [0x1000], lunaFilamentValueAddress: nil).summaryTitle,
+            "부분 cache · 실패 시 full scan"
+        )
+        XCTAssertEqual(
+            TrainerMemoryAddressCache(ammoAddresses: [], lunaFilamentValueAddress: 0x12345678).summaryTitle,
+            "Luna cached · 재검증 후 사용"
+        )
+        XCTAssertEqual(
+            TrainerMemoryAddressCache(
+                ammoAddresses: [
+                    0x1000, 0x2000, 0x3000, 0x4000, 0x5000, 0x6000,
+                    0x7000, 0x8000, 0x9000, 0xa000, 0xb000
+                ],
+                lunaFilamentValueAddress: 0x12345678
+            ).summaryTitle,
+            "Ammo/Luna cached · 재검증 후 사용"
+        )
+    }
+
     func testConsolePresentationShowsOfflineHeroBeforeConnection() {
         let report = TrainerReadinessReport(state: .notChecked, checks: [])
 
         let presentation = TrainerConsolePresentation(report: report)
 
-        XCTAssertEqual(presentation.title, "게임에 연결되지 않았습니다.")
-        XCTAssertEqual(presentation.detail, "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다.")
+        XCTAssertEqual(presentation.title, "Setup first. Apply second.")
+        XCTAssertEqual(presentation.detail, "필요한 설정을 확인한 뒤 게임 연결을 확인하세요. 적용은 각 버튼에서 별도로 실행합니다.")
         XCTAssertEqual(presentation.badgeTitle, "OFFLINE")
         XCTAssertEqual(presentation.badgeStyle, .offline)
     }
@@ -111,7 +158,7 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(presentation.statusTitle, "CONNECTED")
         XCTAssertEqual(presentation.items.map(\.title), [
             "PRAGMATA Trainer 열기",
-            "게임에 연결",
+            "게임 연결 확인",
             "Ammo 적용…",
             "Luna 적용…",
             "탄약 원복…",

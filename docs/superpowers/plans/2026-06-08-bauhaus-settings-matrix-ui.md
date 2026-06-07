@@ -4,7 +4,7 @@
 
 **Goal:** Replace the summary-card trainer window with a practical Settings Matrix UI where Wine, Bottle, Luna Target, and Address Cache are visible and directly actionable.
 
-**Architecture:** Keep the SwiftPM/AppKit structure. Add small testable presentation models to `TrainerCore.swift`, then update `main.swift` to render matrix rows and grouped Connection/Apply sections. Reuse existing settings modal for Wine/Bottle/Luna row actions in the first implementation, and add a dedicated cache reset action.
+**Architecture:** Keep the SwiftPM/AppKit structure. Add small testable presentation models to `TrainerCore.swift`, then update `main.swift` to render matrix rows and grouped Connection/Apply sections. Use direct row actions for Wine, Bottle, Luna Target, and Address Cache so each setting can be changed independently.
 
 **Tech Stack:** SwiftPM, AppKit, XCTest, existing `script/build_and_run.sh`, Windows helper binaries already present in `TrainerTools/win_mem_probe`.
 
@@ -250,7 +250,7 @@ private func settingsMatrixRow(for row: TrainerSettingsMatrixRow) -> NSView {
     detail.lineBreakMode = .byTruncatingMiddle
     detail.maximumNumberOfLines = 1
 
-    let button = NSButton(title: row.actionTitle, target: self, action: selector(for: row.action))
+    let button = NSButton(title: row.actionTitle, target: nil, action: nil)
     button.bezelStyle = .rounded
     button.controlSize = .regular
     button.widthAnchor.constraint(equalToConstant: 74).isActive = true
@@ -282,22 +282,7 @@ private func settingsMatrixRow(for row: TrainerSettingsMatrixRow) -> NSView {
 }
 ```
 
-Add this selector helper:
-
-```swift
-private func selector(for action: TrainerSettingsMatrixAction) -> Selector {
-    switch action {
-    case .chooseWine:
-        return #selector(chooseWinePath)
-    case .editBottle:
-        return #selector(editBottleName)
-    case .editLunaTarget:
-        return #selector(editLunaTarget)
-    case .resetAddressCache:
-        return #selector(resetAddressCache)
-    }
-}
-```
+The selector helper is added in Task 3 so this task remains a compile-safe UI-only slice.
 
 - [ ] **Step 5: Render matrix rows**
 
@@ -342,16 +327,58 @@ Expected: pass and compile succeeds.
 Add these methods to `AppDelegate` near `openSettings()`:
 
 ```swift
+private func selector(for action: TrainerSettingsMatrixAction) -> Selector {
+    switch action {
+    case .chooseWine:
+        return #selector(chooseWinePath)
+    case .editBottle:
+        return #selector(editBottleName)
+    case .editLunaTarget:
+        return #selector(editLunaTarget)
+    case .resetAddressCache:
+        return #selector(resetAddressCache)
+    }
+}
+```
+
+```swift
 @objc private func chooseWinePath() {
-    openSettings()
+    chooseWine()
 }
 
 @objc private func editBottleName() {
-    openSettings()
+    let alert = NSAlert()
+    alert.messageText = "Bottle 이름"
+    alert.informativeText = "CrossOver bottle 이름만 수정합니다."
+    let input = NSTextField(string: paths.bottleName)
+    input.widthAnchor.constraint(equalToConstant: 240).isActive = true
+    alert.accessoryView = input
+    alert.addButton(withTitle: "저장")
+    alert.addButton(withTitle: "취소")
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    updateConfig { config in
+        config.bottleName = input.stringValue
+    }
 }
 
 @objc private func editLunaTarget() {
-    openSettings()
+    let alert = NSAlert()
+    alert.messageText = "Luna Target"
+    alert.informativeText = "Luna Filament 목표값만 수정합니다."
+    let input = NSTextField(string: String(paths.lunaFilamentTarget))
+    input.widthAnchor.constraint(equalToConstant: 240).isActive = true
+    alert.accessoryView = input
+    alert.addButton(withTitle: "저장")
+    alert.addButton(withTitle: "취소")
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    let trimmed = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let value = Int(trimmed), value >= 0 else {
+        showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
+        return
+    }
+    updateConfig { config in
+        config.lunaFilamentTarget = value
+    }
 }
 
 @objc private func resetAddressCache() {
@@ -364,21 +391,29 @@ Add these methods to `AppDelegate` near `openSettings()`:
 }
 ```
 
-This deliberately reuses the existing settings modal for Wine/Bottle/Luna in the first implementation.
+These row actions are deliberately direct: Wine opens the file picker, Bottle edits only the bottle name, and Luna Target edits only the numeric target.
 
-- [ ] **Step 2: Update settings save path to refresh matrix**
+- [ ] **Step 2: Disable row actions while an operation is running**
+
+In `settingsMatrixRow(for:)`, disable the row action button while `isRunningAction` is true:
+
+```swift
+button.isEnabled = !isRunningAction
+```
+
+- [ ] **Step 3: Update settings save path to refresh matrix**
 
 Inside `openSettings()`, after saving config and updating `paths`, ensure render uses updated cache and paths:
 
 ```swift
-paths = TrainerPaths.liveDefaults()
+paths = TrainerPaths.makeDefaults(userConfig: config)
 targetCache = TrainerMemoryAddressCacheStore.load(from: paths.targetCacheURL)
 render(report: TrainerReadinessReport.setup(paths: paths))
 ```
 
 If those lines already exist in similar form, keep one copy only.
 
-- [ ] **Step 3: Manual build check**
+- [ ] **Step 4: Manual build check**
 
 Run:
 
@@ -428,8 +463,12 @@ private func makeActionBar() -> NSView {
     let stack = NSStackView(views: [connection, apply, utilities])
     stack.orientation = .horizontal
     stack.alignment = .top
-    stack.distribution = .fillEqually
+    stack.distribution = .fill
     stack.spacing = 10
+
+    connection.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
+    apply.widthAnchor.constraint(greaterThanOrEqualToConstant: 310).isActive = true
+    utilities.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
 
     return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 14, insets: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
 }

@@ -113,12 +113,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let statusItemPresentation = TrainerStatusItemPresentation.default
     private let eyebrowLabel = NSTextField(labelWithString: "PRAGMATA Trainer")
-    private let statusLabel = NSTextField(labelWithString: "게임에 연결되지 않았습니다.")
-    private let statusDetailLabel = NSTextField(labelWithString: "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다.")
+    private let statusLabel = NSTextField(labelWithString: "Setup first. Apply second.")
+    private let statusDetailLabel = NSTextField(labelWithString: "필요한 설정을 확인한 뒤 게임 연결을 확인하세요. 적용은 각 버튼에서 별도로 실행합니다.")
     private let badgeLabel = NSTextField(labelWithString: "OFFLINE")
     private let progressIndicator = NSProgressIndicator()
-    private let summaryStack = NSStackView()
-    private let checkButton = NSButton(title: "게임에 연결", target: nil, action: #selector(checkReadiness))
+    private let settingsMatrixStack = NSStackView()
+    private let checkButton = NSButton(title: "게임 연결 확인", target: nil, action: #selector(checkReadiness))
     private let applyAmmoButton = NSButton(title: "Ammo 적용…", target: nil, action: #selector(applyAmmoValues))
     private let applyLunaButton = NSButton(title: "Luna 적용…", target: nil, action: #selector(applyLunaFilamentValues))
     private let restoreButton = NSButton(title: "탄약 원복…", target: nil, action: #selector(restoreValues))
@@ -142,13 +142,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildWindow() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 680, height: 310),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 430),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "PRAGMATA Trainer"
-        window.minSize = NSSize(width: 640, height: 290)
+        window.minSize = NSSize(width: 720, height: 400)
         window.center()
 
         let contentView = NSView()
@@ -159,15 +159,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         configureHeroText()
         configureButtons()
 
-        summaryStack.orientation = .horizontal
-        summaryStack.alignment = .top
-        summaryStack.distribution = .fillEqually
-        summaryStack.spacing = 10
+        settingsMatrixStack.orientation = .vertical
+        settingsMatrixStack.alignment = .leading
+        settingsMatrixStack.distribution = .fill
+        settingsMatrixStack.spacing = 0
 
         let heroCard = makeHeroCard()
         let actionBar = makeActionBar()
 
-        let rootStack = NSStackView(views: [heroCard, summaryStack, actionBar])
+        let rootStack = NSStackView(views: [heroCard, settingsMatrixStack, actionBar])
         rootStack.translatesAutoresizingMaskIntoConstraints = false
         rootStack.orientation = .vertical
         rootStack.alignment = .leading
@@ -182,7 +182,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             rootStack.topAnchor.constraint(equalTo: contentView.topAnchor),
             rootStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
             heroCard.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
-            summaryStack.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            settingsMatrixStack.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
             actionBar.widthAnchor.constraint(equalTo: rootStack.widthAnchor)
         ])
 
@@ -272,15 +272,57 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeActionBar() -> NSView {
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let connectionSection = groupedActionSection(
+            title: "Connection",
+            detail: "PRAGMATA.exe · memory access",
+            buttons: [checkButton]
+        )
+        let applySection = groupedActionSection(
+            title: "Apply",
+            detail: "개별 기능 실행",
+            buttons: [applyAmmoButton, applyLunaButton, restoreButton]
+        )
+        let utilitySection = groupedActionSection(
+            title: "Utility",
+            detail: "설정과 로그",
+            buttons: [settingsButton, logButton]
+        )
 
-        let stack = NSStackView(views: [checkButton, applyAmmoButton, applyLunaButton, spacer, restoreButton, settingsButton, logButton])
+        connectionSection.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
+        applySection.widthAnchor.constraint(greaterThanOrEqualToConstant: 310).isActive = true
+        utilitySection.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
+
+        let stack = NSStackView(views: [connectionSection, applySection, utilitySection])
         stack.orientation = .horizontal
-        stack.alignment = .centerY
-        stack.spacing = 8
+        stack.alignment = .top
+        stack.distribution = .fill
+        stack.spacing = 10
 
         return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 14, insets: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+    }
+
+    private func groupedActionSection(title: String, detail: String, buttons: [NSButton]) -> NSView {
+        let titleLabel = NSTextField(labelWithString: title)
+        titleLabel.font = .boldSystemFont(ofSize: 11)
+        titleLabel.textColor = .secondaryLabelColor
+
+        let detailLabel = NSTextField(labelWithString: detail)
+        detailLabel.font = .systemFont(ofSize: 11)
+        detailLabel.textColor = .secondaryLabelColor
+        detailLabel.lineBreakMode = .byTruncatingTail
+        detailLabel.maximumNumberOfLines = 1
+
+        let buttonRow = NSStackView(views: buttons.map { $0 as NSView })
+        buttonRow.orientation = .horizontal
+        buttonRow.alignment = .centerY
+        buttonRow.spacing = 7
+
+        let stack = NSStackView(views: [titleLabel, detailLabel, buttonRow])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+
+        return stack
     }
 
     private func render(report: TrainerReadinessReport) {
@@ -297,13 +339,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             progressIndicator.startAnimation(nil)
         }
 
-        for view in summaryStack.arrangedSubviews {
-            summaryStack.removeArrangedSubview(view)
+        for view in settingsMatrixStack.arrangedSubviews {
+            settingsMatrixStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
 
-        for item in paths.configurationSummaryItems {
-            summaryStack.addArrangedSubview(summaryCard(for: item))
+        let settingsMatrix = TrainerSettingsMatrixPresentation(paths: paths, cache: targetCache)
+        for row in settingsMatrix.rows {
+            let rowView = settingsMatrixRow(for: row)
+            settingsMatrixStack.addArrangedSubview(rowView)
+            rowView.widthAnchor.constraint(equalTo: settingsMatrixStack.widthAnchor).isActive = true
         }
 
         checkButton.isEnabled = !isRunningAction
@@ -369,22 +414,44 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func summaryCard(for item: TrainerConfigurationSummaryItem) -> NSView {
-        let title = NSTextField(labelWithString: item.title)
+    private func selector(for action: TrainerSettingsMatrixAction) -> Selector {
+        switch action {
+        case .chooseWine:
+            return #selector(chooseWinePath)
+        case .editBottle:
+            return #selector(editBottleName)
+        case .editLunaTarget:
+            return #selector(editLunaTarget)
+        case .resetAddressCache:
+            return #selector(resetAddressCache)
+        }
+    }
+
+    private func settingsMatrixRow(for row: TrainerSettingsMatrixRow) -> NSView {
+        let title = NSTextField(labelWithString: row.title)
         title.font = .boldSystemFont(ofSize: 11)
         title.textColor = .secondaryLabelColor
+        title.widthAnchor.constraint(equalToConstant: 108).isActive = true
+        title.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let detail = NSTextField(labelWithString: item.detail)
-        detail.font = .boldSystemFont(ofSize: 18)
-        detail.lineBreakMode = .byTruncatingTail
+        let detail = NSTextField(labelWithString: row.detail)
+        detail.font = .systemFont(ofSize: 13, weight: .semibold)
+        detail.lineBreakMode = .byTruncatingMiddle
         detail.maximumNumberOfLines = 1
+        detail.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let stack = NSStackView(views: [title, detail])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 5
+        let button = NSButton(title: row.actionTitle, target: self, action: selector(for: row.action))
+        button.bezelStyle = .rounded
+        button.controlSize = .regular
+        button.widthAnchor.constraint(equalToConstant: 74).isActive = true
+        button.isEnabled = !isRunningAction
 
-        return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 12, insets: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+        let stack = NSStackView(views: [title, detail, button])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 12
+
+        return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 0, insets: NSEdgeInsets(top: 9, left: 12, bottom: 9, right: 12))
     }
 
     private func styleBadge(_ style: TrainerConsoleBadgeStyle) {
@@ -558,6 +625,58 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    @objc private func chooseWinePath() {
+        chooseWine()
+    }
+
+    @objc private func editBottleName() {
+        let alert = NSAlert()
+        alert.messageText = "Bottle 이름"
+        alert.informativeText = "CrossOver bottle 이름만 수정합니다."
+
+        let input = NSTextField(string: paths.bottleName)
+        input.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        alert.accessoryView = input
+
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        updateConfig { config in
+            config.bottleName = input.stringValue
+        }
+    }
+
+    @objc private func editLunaTarget() {
+        let alert = NSAlert()
+        alert.messageText = "Luna Target"
+        alert.informativeText = "Luna Filament 목표값만 수정합니다."
+
+        let input = NSTextField(string: String(paths.lunaFilamentTarget))
+        input.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        alert.accessoryView = input
+
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let trimmed = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(trimmed), value >= 0 else {
+            showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
+            return
+        }
+        updateConfig { config in
+            config.lunaFilamentTarget = value
+        }
+    }
+
+    @objc private func resetAddressCache() {
+        guard confirm(title: "Address Cache를 초기화할까요?", message: "다음 적용은 full scan으로 target을 다시 찾습니다.") else { return }
+        targetCache = .empty
+        try? TrainerMemoryAddressCacheStore.save(targetCache, to: paths.targetCacheURL)
+        if let report = currentReadiness { render(report: report) }
+    }
+
     @objc private func openSettings() {
         let alert = NSAlert()
         alert.messageText = "설정"
@@ -644,6 +763,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try TrainerConfigStore.save(config, to: paths.configURL)
             paths = TrainerPaths.makeDefaults(userConfig: config)
+            targetCache = TrainerMemoryAddressCacheStore.load(from: paths.targetCacheURL)
             render(report: TrainerReadinessReport.setup(paths: paths))
         } catch {
             showError(title: "설정 저장 실패", message: error.localizedDescription)

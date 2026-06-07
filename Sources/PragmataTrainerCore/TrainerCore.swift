@@ -227,6 +227,23 @@ public struct TrainerMemoryAddressCache: Codable, Equatable, Sendable {
         ammoAddresses.count >= requiredAmmoCacheAddressCount
     }
 
+    public var summaryTitle: String {
+        switch (hasCompleteAmmoCache, lunaFilamentValueAddress != nil, ammoAddresses.isEmpty) {
+        case (true, true, _):
+            return "Ammo/Luna cached · 재검증 후 사용"
+        case (true, false, _):
+            return "Ammo cached · 재검증 후 사용"
+        case (false, true, true):
+            return "Luna cached · 재검증 후 사용"
+        case (false, true, false):
+            return "부분 cache · 실패 시 full scan"
+        case (false, false, true):
+            return "없음 · 첫 적용 시 full scan"
+        case (false, false, false):
+            return "부분 cache · 실패 시 full scan"
+        }
+    }
+
     public func merging(output: String) -> TrainerMemoryAddressCache {
         var next = self
         var scannedAmmoAddresses: [UInt64] = []
@@ -332,6 +349,40 @@ public struct TrainerConfigurationSummaryItem: Equatable, Sendable {
     }
 }
 
+public enum TrainerSettingsMatrixAction: Equatable, Sendable {
+    case chooseWine
+    case editBottle
+    case editLunaTarget
+    case resetAddressCache
+}
+
+public struct TrainerSettingsMatrixRow: Equatable, Sendable {
+    public let title: String
+    public let detail: String
+    public let actionTitle: String
+    public let action: TrainerSettingsMatrixAction
+
+    public init(title: String, detail: String, actionTitle: String, action: TrainerSettingsMatrixAction) {
+        self.title = title
+        self.detail = detail
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+}
+
+public struct TrainerSettingsMatrixPresentation: Equatable, Sendable {
+    public let rows: [TrainerSettingsMatrixRow]
+
+    public init(paths: TrainerPaths, cache: TrainerMemoryAddressCache) {
+        self.rows = [
+            TrainerSettingsMatrixRow(title: "Wine", detail: paths.wine.path, actionTitle: "선택", action: .chooseWine),
+            TrainerSettingsMatrixRow(title: "Bottle", detail: paths.bottleName, actionTitle: "변경", action: .editBottle),
+            TrainerSettingsMatrixRow(title: "Luna Target", detail: String(paths.lunaFilamentTarget), actionTitle: "수정", action: .editLunaTarget),
+            TrainerSettingsMatrixRow(title: "Address Cache", detail: cache.summaryTitle, actionTitle: "초기화", action: .resetAddressCache)
+        ]
+    }
+}
+
 public enum TrainerConsoleBadgeStyle: Equatable, Sendable {
     case offline
     case scanning
@@ -362,8 +413,8 @@ public struct TrainerConsolePresentation: Equatable, Sendable {
             self.badgeTitle = "NEEDS SETUP"
             self.badgeStyle = .warning
         case .notChecked:
-            self.title = "게임에 연결되지 않았습니다."
-            self.detail = "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다."
+            self.title = "Setup first. Apply second."
+            self.detail = "필요한 설정을 확인한 뒤 게임 연결을 확인하세요. 적용은 각 버튼에서 별도로 실행합니다."
             self.badgeTitle = "OFFLINE"
             self.badgeStyle = .offline
         case .gameNotRunning:
@@ -424,7 +475,7 @@ public struct TrainerMenuPresentation: Equatable, Sendable {
         self.statusTitle = console.badgeTitle
         self.items = [
             TrainerMenuItemPresentation(title: "PRAGMATA Trainer 열기", action: .openWindow, isEnabled: true),
-            TrainerMenuItemPresentation(title: "게임에 연결", action: .checkReadiness, isEnabled: actionsEnabled),
+            TrainerMenuItemPresentation(title: "게임 연결 확인", action: .checkReadiness, isEnabled: actionsEnabled),
             TrainerMenuItemPresentation(title: "Ammo 적용…", action: .applyAmmo, isEnabled: report.canAttemptAmmoApply && actionsEnabled),
             TrainerMenuItemPresentation(title: "Luna 적용…", action: .applyLunaFilament, isEnabled: report.canAttemptLunaFilamentApply && actionsEnabled),
             TrainerMenuItemPresentation(title: "탄약 원복…", action: .restoreAmmo, isEnabled: actionsEnabled),

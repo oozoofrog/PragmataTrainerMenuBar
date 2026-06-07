@@ -156,17 +156,18 @@ export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
 1. Start PRAGMATA through CrossOver/Steam first.
 2. Launch this app.
 3. Use the main window or the trainer icon in the macOS menu bar for the same trainer actions.
-4. Check the console cards for `Bottle`, `Luna 목표값`, and `Tools`. Click `설정…` if the Luna target, Wine path, or bottle name needs adjustment.
-5. Click `게임에 연결` to verify the game process and memory access quickly. This does not scan apply locations or write values.
-6. Watch the status badge:
-   - `OFFLINE`: click `게임에 연결`, or launch PRAGMATA if the game is not running.
-   - `NEEDS SETUP`: fix `winePath` or `bottleName` in `설정…`.
+4. Check the Settings Matrix rows: `Wine`, `Bottle`, `Luna Target`, and `Address Cache`.
+5. Use the row action buttons to change only what is needed: `선택` for Wine, `변경` for Bottle, `수정` for Luna Target, and `초기화` for Address Cache.
+6. Click `게임 연결 확인` to verify the game process and memory access quickly. This is a fast process/memory access check, not an apply location scan or write.
+7. Watch the status badge:
+   - `OFFLINE`: click `게임 연결 확인`, or launch PRAGMATA if the game is not running.
+   - `NEEDS SETUP`: fix the required Settings Matrix row, such as `Wine` or `Bottle`.
    - `SCANNING`: wait while the trainer checks the game connection or runs an apply action.
    - `CONNECTED`: process and memory access are confirmed. `Ammo 적용…` and `Luna 적용…` are enabled, and each button finds its own target during apply.
    - `READY`: both apply target locations were found by an explicit scan/diagnostic path.
-7. Click `Ammo 적용…` to apply the ammo feature only. The first successful full scan stores target addresses, and later runs try those cached addresses first.
-8. Click `Luna 적용…` to apply the configured Luna Filament target only. The first successful full scan stores the Luna value address, and later runs revalidate it before scanning again.
-9. Use `탄약 원복…` to restore ammo. Luna Filament is not restored to a hardcoded value.
+8. Click `Ammo 적용…` to apply the ammo feature only. The first successful full scan stores target addresses, and later runs try those cached addresses first.
+9. Click `Luna 적용…` to apply the configured Luna Filament target only. The first successful full scan stores the Luna value address, and later runs revalidate it before scanning again.
+10. Use `탄약 원복…` to restore ammo. `Ammo 적용…`, `Luna 적용…`, and `탄약 원복…` are independent actions; Luna Filament is not restored to a hardcoded value.
 
 The app writes its last captured action log to:
 
@@ -184,21 +185,22 @@ Delete that cache file to force the next apply action to run a full target scan.
 
 ## Window actions
 
-The main window exposes the normal app controls directly:
+The main window exposes the normal app controls directly. The Settings Matrix row actions are the primary setup entry for `Wine`, `Bottle`, `Luna Target`, and `Address Cache` changes; `설정…` opens the broader settings form.
 
-- `게임에 연결`: refresh Wine, bottle, bundled tools, PRAGMATA process, and memory access. This is fast verification only; it does not pre-scan Ammo or Luna Filament locations.
+- `게임 연결 확인`: refresh Wine, bottle, bundled tools, PRAGMATA process, and memory access. This is fast verification only; it does not pre-scan Ammo or Luna Filament locations.
 - `Ammo 적용…`: confirm and run the ammo trainer only. This is enabled after process/memory access is confirmed, then revalidates cached ammo addresses or finds the ammo target during apply.
 - `Luna 적용…`: confirm and write the configured Luna Filament target only. This is enabled after process/memory access is confirmed, then revalidates the cached Luna Filament address or finds the target during apply.
 - `탄약 원복…`: confirm and restore ammo. Luna Filament has no fixed baseline restore value.
+- `Address Cache` row `초기화`: clear the fast-apply address cache so the next apply action runs a full target scan.
 - `마지막 로그`: open the latest captured trainer log.
-- `설정…`: open the settings form described above.
+- `설정…`: open the broader settings form described above; prefer the main window matrix row actions for normal setup changes.
 
 ## Menu bar access
 
 While the app is running, the macOS menu bar shows the trainer icon. It provides the same actions as the main window:
 
 - `PRAGMATA Trainer 열기`
-- `게임에 연결`
+- `게임 연결 확인`
 - `Ammo 적용…`
 - `Luna 적용…`
 - `탄약 원복…`
