@@ -139,6 +139,15 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertFalse(presentation.items.first { $0.action == .restoreAmmo }?.isEnabled ?? true)
     }
 
+    func testStatusItemPresentationUsesIconOnlyMenuBarItem() {
+        let presentation = TrainerStatusItemPresentation.default
+
+        XCTAssertNil(presentation.title)
+        XCTAssertEqual(presentation.iconResourceName, "AppIcon")
+        XCTAssertEqual(presentation.accessibilityLabel, "PRAGMATA Trainer")
+        XCTAssertEqual(presentation.toolTip, "PRAGMATA Trainer")
+    }
+
     func testApplyAmmoRunsBundledTrainerInsideConfiguredBottle() throws {
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }

@@ -110,6 +110,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var window: NSWindow?
     private var statusItem: NSStatusItem?
+    private let statusItemPresentation = TrainerStatusItemPresentation.default
     private let eyebrowLabel = NSTextField(labelWithString: "PRAGMATA Trainer")
     private let statusLabel = NSTextField(labelWithString: "게임에 연결되지 않았습니다.")
     private let statusDetailLabel = NSTextField(labelWithString: "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다.")
@@ -223,10 +224,27 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func configureStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "PRAGMATA"
-        item.button?.toolTip = "PRAGMATA Trainer"
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.title = statusItemPresentation.title ?? ""
+        item.button?.image = makeStatusItemImage(resourceName: statusItemPresentation.iconResourceName)
+        item.button?.imagePosition = .imageOnly
+        item.button?.imageScaling = .scaleProportionallyDown
+        item.button?.toolTip = statusItemPresentation.toolTip
+        item.button?.setAccessibilityLabel(statusItemPresentation.accessibilityLabel)
         statusItem = item
+    }
+
+    private func makeStatusItemImage(resourceName: String) -> NSImage? {
+        if let url = Bundle.main.url(forResource: resourceName, withExtension: "icns"),
+           let image = NSImage(contentsOf: url) {
+            image.size = NSSize(width: 18, height: 18)
+            image.isTemplate = false
+            return image
+        }
+
+        let fallback = NSImage(systemSymbolName: "moon.stars", accessibilityDescription: statusItemPresentation.accessibilityLabel)
+        fallback?.isTemplate = true
+        return fallback
     }
 
     private func makeHeroCard() -> NSView {
@@ -304,7 +322,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             progressMessage: progressMessage,
             isRunningAction: isRunningAction
         )
-        statusItem.button?.toolTip = "PRAGMATA Trainer — \(presentation.statusTitle)"
+        statusItem.button?.toolTip = "\(statusItemPresentation.toolTip) — \(presentation.statusTitle)"
 
         let menu = NSMenu()
         menu.autoenablesItems = false

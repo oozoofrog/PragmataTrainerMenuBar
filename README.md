@@ -68,6 +68,12 @@ and includes bundled trainer tools at:
 dist/PragmataTrainerMenuBar.app/Contents/Resources/TrainerTools/win_mem_probe
 ```
 
+The app icon is bundled at:
+
+```text
+dist/PragmataTrainerMenuBar.app/Contents/Resources/AppIcon.icns
+```
+
 ## Install the app
 
 Install the built window app to `~/Applications`:
@@ -147,7 +153,7 @@ export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
 
 1. Start PRAGMATA through CrossOver/Steam first.
 2. Launch this app.
-3. Use the main window or the `PRAGMATA` menu bar item for the same trainer actions.
+3. Use the main window or the trainer icon in the macOS menu bar for the same trainer actions.
 4. Check the console cards for `Bottle`, `Luna 목표값`, and `Tools`. Click `설정…` if the Luna target, Wine path, or bottle name needs adjustment.
 5. Click `게임에 연결` to verify the game process, memory access, and apply locations. This does not write values.
 6. Watch the status badge:
@@ -179,7 +185,7 @@ The main window exposes the normal app controls directly:
 
 ## Menu bar access
 
-While the app is running, the macOS menu bar shows a `PRAGMATA` item. It provides the same actions as the main window:
+While the app is running, the macOS menu bar shows the trainer icon. It provides the same actions as the main window:
 
 - `PRAGMATA Trainer 열기`
 - `게임에 연결`

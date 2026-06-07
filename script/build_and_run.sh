@@ -14,6 +14,8 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
+APP_ICON_NAME="AppIcon"
+APP_ICON_SOURCE="$ROOT_DIR/Resources/$APP_ICON_NAME.icns"
 INSTALL_DIR="${PRAGMATA_MENUBAR_INSTALL_DIR:-$HOME/Applications}"
 
 usage() {
@@ -32,6 +34,9 @@ cp "$BUILD_BINARY" "$APP_BINARY"
 if [ -d "$ROOT_DIR/TrainerTools" ]; then
   cp -R "$ROOT_DIR/TrainerTools" "$APP_RESOURCES/"
 fi
+if [ -f "$APP_ICON_SOURCE" ]; then
+  cp "$APP_ICON_SOURCE" "$APP_RESOURCES/$APP_ICON_NAME.icns"
+fi
 chmod +x "$APP_BINARY"
 
 cat >"$INFO_PLIST" <<PLIST
@@ -43,6 +48,8 @@ cat >"$INFO_PLIST" <<PLIST
   <string>$APP_NAME</string>
   <key>CFBundleIdentifier</key>
   <string>$BUNDLE_ID</string>
+  <key>CFBundleIconFile</key>
+  <string>$APP_ICON_NAME</string>
   <key>CFBundleName</key>
   <string>$APP_NAME</string>
   <key>CFBundlePackageType</key>
@@ -100,6 +107,14 @@ case "$MODE" in
     if /usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$INFO_PLIST" >/dev/null 2>&1; then
       echo "LSUIElement should not be present for the normal app" >&2
       exit 3
+    fi
+    if [ ! -f "$APP_RESOURCES/$APP_ICON_NAME.icns" ]; then
+      echo "App icon is missing from bundle resources" >&2
+      exit 4
+    fi
+    if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$INFO_PLIST")" != "$APP_ICON_NAME" ]; then
+      echo "CFBundleIconFile should be $APP_ICON_NAME" >&2
+      exit 5
     fi
     echo "$APP_NAME launched: $APP_BUNDLE"
     ;;

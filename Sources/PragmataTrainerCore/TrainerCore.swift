@@ -276,6 +276,27 @@ public struct TrainerMenuPresentation: Equatable, Sendable {
     }
 }
 
+public struct TrainerStatusItemPresentation: Equatable, Sendable {
+    public let title: String?
+    public let iconResourceName: String
+    public let accessibilityLabel: String
+    public let toolTip: String
+
+    public init(title: String?, iconResourceName: String, accessibilityLabel: String, toolTip: String) {
+        self.title = title
+        self.iconResourceName = iconResourceName
+        self.accessibilityLabel = accessibilityLabel
+        self.toolTip = toolTip
+    }
+
+    public static let `default` = TrainerStatusItemPresentation(
+        title: nil,
+        iconResourceName: "AppIcon",
+        accessibilityLabel: "PRAGMATA Trainer",
+        toolTip: "PRAGMATA Trainer"
+    )
+}
+
 public enum TrainerConfigStore {
     public static func defaultConfigURL(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         homeDirectory
