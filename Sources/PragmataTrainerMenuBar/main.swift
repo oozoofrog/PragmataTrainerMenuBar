@@ -109,6 +109,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var progressMessage: String?
 
     private var window: NSWindow?
+    private var statusItem: NSStatusItem?
     private let eyebrowLabel = NSTextField(labelWithString: "PRAGMATA Trainer")
     private let statusLabel = NSTextField(labelWithString: "게임에 연결되지 않았습니다.")
     private let statusDetailLabel = NSTextField(labelWithString: "PRAGMATA를 실행한 뒤 게임에 연결하세요. 연결 결과는 오른쪽 badge로 표시됩니다.")
@@ -125,9 +126,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         buildWindow()
+        configureStatusItem()
         render(report: TrainerReadinessReport.setup(paths: paths))
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showMainWindow()
+        return true
     }
 
     private func buildWindow() {
@@ -215,6 +222,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         checkButton.keyEquivalent = "\r"
     }
 
+    private func configureStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.title = "PRAGMATA"
+        item.button?.toolTip = "PRAGMATA Trainer"
+        statusItem = item
+    }
+
     private func makeHeroCard() -> NSView {
         let titleRow = NSStackView(views: [progressIndicator, statusLabel])
         titleRow.orientation = .horizontal
@@ -278,6 +292,61 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreButton.isEnabled = !isRunningAction
         logButton.isEnabled = !isRunningAction
         settingsButton.isEnabled = !isRunningAction
+
+        rebuildStatusMenu(report: report)
+    }
+
+    private func rebuildStatusMenu(report: TrainerReadinessReport) {
+        guard let statusItem else { return }
+
+        let presentation = TrainerMenuPresentation(
+            report: report,
+            progressMessage: progressMessage,
+            isRunningAction: isRunningAction
+        )
+        statusItem.button?.toolTip = "PRAGMATA Trainer — \(presentation.statusTitle)"
+
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        let status = NSMenuItem(title: "상태: \(presentation.statusTitle)", action: nil, keyEquivalent: "")
+        status.isEnabled = false
+        menu.addItem(status)
+        menu.addItem(.separator())
+
+        for item in presentation.items {
+            let menuItem = NSMenuItem(title: item.title, action: selector(for: item.action), keyEquivalent: "")
+            menuItem.target = self
+            menuItem.isEnabled = item.isEnabled
+            menu.addItem(menuItem)
+
+            if item.action == .openWindow || item.action == .applyLunaFilament || item.action == .openLastLog {
+                menu.addItem(.separator())
+            }
+        }
+
+        statusItem.menu = menu
+    }
+
+    private func selector(for action: TrainerMenuAction) -> Selector {
+        switch action {
+        case .openWindow:
+            return #selector(showMainWindow)
+        case .checkReadiness:
+            return #selector(checkReadiness)
+        case .applyAmmo:
+            return #selector(applyAmmoValues)
+        case .applyLunaFilament:
+            return #selector(applyLunaFilamentValues)
+        case .restoreAmmo:
+            return #selector(restoreValues)
+        case .openSettings:
+            return #selector(openSettings)
+        case .openLastLog:
+            return #selector(openLastLog)
+        case .quit:
+            return #selector(quitApp)
+        }
     }
 
     private func summaryCard(for item: TrainerConfigurationSummaryItem) -> NSView {
@@ -344,6 +413,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func cgColor(_ color: NSColor) -> CGColor {
         color.usingColorSpace(.deviceRGB)?.cgColor ?? color.cgColor
+    }
+
+    @objc private func showMainWindow() {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
     }
 
     @objc private func checkReadiness() {

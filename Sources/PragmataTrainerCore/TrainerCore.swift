@@ -231,6 +231,51 @@ public struct TrainerConsolePresentation: Equatable, Sendable {
     }
 }
 
+public enum TrainerMenuAction: Equatable, Sendable {
+    case openWindow
+    case checkReadiness
+    case applyAmmo
+    case applyLunaFilament
+    case restoreAmmo
+    case openSettings
+    case openLastLog
+    case quit
+}
+
+public struct TrainerMenuItemPresentation: Equatable, Sendable {
+    public let title: String
+    public let action: TrainerMenuAction
+    public let isEnabled: Bool
+
+    public init(title: String, action: TrainerMenuAction, isEnabled: Bool) {
+        self.title = title
+        self.action = action
+        self.isEnabled = isEnabled
+    }
+}
+
+public struct TrainerMenuPresentation: Equatable, Sendable {
+    public let statusTitle: String
+    public let items: [TrainerMenuItemPresentation]
+
+    public init(report: TrainerReadinessReport, progressMessage: String?, isRunningAction: Bool) {
+        let console = TrainerConsolePresentation(report: report, progressMessage: progressMessage)
+        let actionsEnabled = !isRunningAction
+
+        self.statusTitle = console.badgeTitle
+        self.items = [
+            TrainerMenuItemPresentation(title: "PRAGMATA Trainer 열기", action: .openWindow, isEnabled: true),
+            TrainerMenuItemPresentation(title: "게임에 연결", action: .checkReadiness, isEnabled: actionsEnabled),
+            TrainerMenuItemPresentation(title: "Ammo 적용…", action: .applyAmmo, isEnabled: report.canApplyAmmo && actionsEnabled),
+            TrainerMenuItemPresentation(title: "Luna 적용…", action: .applyLunaFilament, isEnabled: report.canApplyLunaFilament && actionsEnabled),
+            TrainerMenuItemPresentation(title: "탄약 원복…", action: .restoreAmmo, isEnabled: actionsEnabled),
+            TrainerMenuItemPresentation(title: "설정…", action: .openSettings, isEnabled: actionsEnabled),
+            TrainerMenuItemPresentation(title: "마지막 로그", action: .openLastLog, isEnabled: actionsEnabled),
+            TrainerMenuItemPresentation(title: "종료", action: .quit, isEnabled: true)
+        ]
+    }
+}
+
 public enum TrainerConfigStore {
     public static func defaultConfigURL(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         homeDirectory

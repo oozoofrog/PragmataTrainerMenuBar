@@ -95,6 +95,50 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(presentation.badgeStyle, .scanning)
     }
 
+    func testMenuPresentationShowsMenuBarActionsWithReadinessState() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "Ammo 적용 위치", status: .passed, detail: "Ammo 적용 위치 확인됨"),
+                TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .failed, detail: "Luna Filament 적용 위치를 찾지 못했습니다")
+            ]
+        )
+
+        let presentation = TrainerMenuPresentation(report: report, progressMessage: nil, isRunningAction: false)
+
+        XCTAssertEqual(presentation.statusTitle, "PARTIAL")
+        XCTAssertEqual(presentation.items.map(\.title), [
+            "PRAGMATA Trainer 열기",
+            "게임에 연결",
+            "Ammo 적용…",
+            "Luna 적용…",
+            "탄약 원복…",
+            "설정…",
+            "마지막 로그",
+            "종료"
+        ])
+        XCTAssertEqual(presentation.items.first { $0.action == .applyAmmo }?.isEnabled, true)
+        XCTAssertEqual(presentation.items.first { $0.action == .applyLunaFilament }?.isEnabled, false)
+    }
+
+    func testMenuPresentationDisablesActionsWhileRunning() {
+        let report = TrainerReadinessReport(
+            state: .applyReady,
+            checks: [
+                TrainerReadinessCheck(title: "Ammo 적용 위치", status: .passed, detail: "Ammo 적용 위치 확인됨"),
+                TrainerReadinessCheck(title: "Luna Filament 적용 위치", status: .passed, detail: "Luna Filament 적용 위치 확인됨")
+            ]
+        )
+
+        let presentation = TrainerMenuPresentation(report: report, progressMessage: "실행 중: Ammo 적용", isRunningAction: true)
+
+        XCTAssertEqual(presentation.statusTitle, "SCANNING")
+        XCTAssertFalse(presentation.items.first { $0.action == .checkReadiness }?.isEnabled ?? true)
+        XCTAssertFalse(presentation.items.first { $0.action == .applyAmmo }?.isEnabled ?? true)
+        XCTAssertFalse(presentation.items.first { $0.action == .applyLunaFilament }?.isEnabled ?? true)
+        XCTAssertFalse(presentation.items.first { $0.action == .restoreAmmo }?.isEnabled ?? true)
+    }
+
     func testApplyAmmoRunsBundledTrainerInsideConfiguredBottle() throws {
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }

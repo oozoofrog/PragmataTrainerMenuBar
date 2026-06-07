@@ -15,10 +15,9 @@ APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 INSTALL_DIR="${PRAGMATA_MENUBAR_INSTALL_DIR:-$HOME/Applications}"
-INSTALLED_APP="$INSTALL_DIR/$APP_NAME.app"
 
 usage() {
-  echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|--install [--verify]]" >&2
+  echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|--install [INSTALL_DIR] [--verify]]" >&2
 }
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
@@ -61,10 +60,22 @@ open_app() {
 }
 
 install_app() {
-  mkdir -p "$INSTALL_DIR"
-  rm -rf "$INSTALLED_APP"
-  /usr/bin/ditto "$APP_BUNDLE" "$INSTALLED_APP"
-  echo "$APP_NAME installed: $INSTALLED_APP"
+  local install_dir="$1"
+  local installed_app="$install_dir/$APP_NAME.app"
+
+  mkdir -p "$install_dir"
+  rm -rf "$installed_app"
+  /usr/bin/ditto "$APP_BUNDLE" "$installed_app"
+  echo "$APP_NAME installed: $installed_app"
+}
+
+verify_installed_app() {
+  local installed_app="$1"
+
+  /usr/bin/open -n "$installed_app"
+  sleep 1
+  pgrep -x "$APP_NAME" >/dev/null
+  echo "$APP_NAME launched: $installed_app"
 }
 
 case "$MODE" in
@@ -93,22 +104,40 @@ case "$MODE" in
     echo "$APP_NAME launched: $APP_BUNDLE"
     ;;
   --install|install)
+    install_dir="$INSTALL_DIR"
+    verify_after_install=0
+
     case "${2:-}" in
       "")
-        install_app
         ;;
       --verify|verify)
-        install_app
-        /usr/bin/open -n "$INSTALLED_APP"
-        sleep 1
-        pgrep -x "$APP_NAME" >/dev/null
-        echo "$APP_NAME launched: $INSTALLED_APP"
+        verify_after_install=1
         ;;
-      *)
+      -*)
         usage
         exit 2
         ;;
+      *)
+        install_dir="$2"
+        case "${3:-}" in
+          "")
+            ;;
+          --verify|verify)
+            verify_after_install=1
+            ;;
+          *)
+            usage
+            exit 2
+            ;;
+        esac
+        ;;
     esac
+
+    installed_app="$install_dir/$APP_NAME.app"
+    install_app "$install_dir"
+    if [ "$verify_after_install" -eq 1 ]; then
+      verify_installed_app "$installed_app"
+    fi
     ;;
   *)
     usage

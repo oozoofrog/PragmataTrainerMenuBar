@@ -76,16 +76,24 @@ Install the built window app to `~/Applications`:
 ./script/build_and_run.sh --install
 ```
 
-Install somewhere else by setting `PRAGMATA_MENUBAR_INSTALL_DIR`:
+Install the built window app to the system `/Applications` folder:
 
 ```bash
-PRAGMATA_MENUBAR_INSTALL_DIR=/Applications ./script/build_and_run.sh --install
+./script/build_and_run.sh --install /Applications
+```
+
+Install somewhere else by passing the target folder, or by setting `PRAGMATA_MENUBAR_INSTALL_DIR`:
+
+```bash
+./script/build_and_run.sh --install /path/to/install
+PRAGMATA_MENUBAR_INSTALL_DIR=/path/to/install ./script/build_and_run.sh --install
 ```
 
 Verify the installed app launches:
 
 ```bash
 ./script/build_and_run.sh --install --verify
+./script/build_and_run.sh --install /Applications --verify
 ```
 
 ## Focused auto-detection
@@ -139,17 +147,18 @@ export PRAGMATA_CROSSOVER_APP="/Applications/CrossOver.app"
 
 1. Start PRAGMATA through CrossOver/Steam first.
 2. Launch this app.
-3. Check the console cards for `Bottle`, `Luna 목표값`, and `Tools`. Click `설정…` if the Luna target, Wine path, or bottle name needs adjustment.
-4. Click `게임에 연결` to verify the game process, memory access, and apply locations. This does not write values.
-5. Watch the status badge:
+3. Use the main window or the `PRAGMATA` menu bar item for the same trainer actions.
+4. Check the console cards for `Bottle`, `Luna 목표값`, and `Tools`. Click `설정…` if the Luna target, Wine path, or bottle name needs adjustment.
+5. Click `게임에 연결` to verify the game process, memory access, and apply locations. This does not write values.
+6. Watch the status badge:
    - `OFFLINE`: click `게임에 연결`, or launch PRAGMATA if the game is not running.
    - `NEEDS SETUP`: fix `winePath` or `bottleName` in `설정…`.
    - `SCANNING`: wait while the trainer checks process, memory access, and apply locations.
    - `PARTIAL`: at least one target was found. Only the available feature button is enabled.
    - `READY`: both `Ammo 적용…` and `Luna 적용…` are enabled.
-6. Click `Ammo 적용…` to apply the ammo feature only.
-7. Click `Luna 적용…` to apply the configured Luna Filament target only.
-8. Use `탄약 원복…` to restore ammo. Luna Filament is not restored to a hardcoded value.
+7. Click `Ammo 적용…` to apply the ammo feature only.
+8. Click `Luna 적용…` to apply the configured Luna Filament target only.
+9. Use `탄약 원복…` to restore ammo. Luna Filament is not restored to a hardcoded value.
 
 The app writes its last captured action log to:
 
@@ -168,10 +177,26 @@ The main window exposes the normal app controls directly:
 - `마지막 로그`: open the latest captured trainer log.
 - `설정…`: open the settings form described above.
 
+## Menu bar access
+
+While the app is running, the macOS menu bar shows a `PRAGMATA` item. It provides the same actions as the main window:
+
+- `PRAGMATA Trainer 열기`
+- `게임에 연결`
+- `Ammo 적용…`
+- `Luna 적용…`
+- `탄약 원복…`
+- `설정…`
+- `마지막 로그`
+- `종료`
+
+The menu bar actions use the same readiness rules as the main window buttons. For example, `Ammo 적용…` is enabled only after the ammo target location is found.
+
 ## Validate locally
 
 ```bash
 swift test
+Tests/ScriptTests/build_and_run_install_args_test.sh
 ./script/build_and_run.sh --verify
 PRAGMATA_MENUBAR_INSTALL_DIR="$(mktemp -d)" ./script/build_and_run.sh --install
 ```
