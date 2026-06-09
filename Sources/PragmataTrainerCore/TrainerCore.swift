@@ -80,6 +80,10 @@ public struct TrainerReadinessReport: Equatable, Sendable {
         canApplyLunaFilament || hasMemoryAccess
     }
 
+    public var canAttemptUpgradePartScan: Bool {
+        hasMemoryAccess
+    }
+
     private var hasMemoryAccess: Bool {
         checks.contains { $0.title == "메모리 접근" && $0.status == .passed }
     }
@@ -87,7 +91,11 @@ public struct TrainerReadinessReport: Equatable, Sendable {
     public static func setup(paths: TrainerPaths, fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> TrainerReadinessReport {
         let wineOK = fileExists(paths.wine)
         let bottleOK = !paths.bottleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let toolsOK = fileExists(paths.trainer) && fileExists(paths.lunaPatch) && fileExists(paths.resourceProbe) && fileExists(paths.processProbe)
+        let toolsOK = fileExists(paths.trainer)
+            && fileExists(paths.lunaPatch)
+            && fileExists(paths.resourceProbe)
+            && fileExists(paths.upgradePartProbe)
+            && fileExists(paths.processProbe)
         let checks = [
             TrainerReadinessCheck(title: "CrossOver wine", status: wineOK ? .passed : .failed, detail: paths.wine.path),
             TrainerReadinessCheck(title: "Bottle", status: bottleOK ? .passed : .failed, detail: paths.bottleName),
@@ -198,17 +206,25 @@ public struct TrainerReadinessReport: Equatable, Sendable {
 }
 
 public let defaultLunaFilamentTarget = 9999
+public let defaultUpgradePartTarget = 33
 private let requiredAmmoCacheAddressCount = 11
 
 public struct TrainerUserConfig: Codable, Equatable, Sendable {
     public var winePath: String?
     public var bottleName: String?
     public var lunaFilamentTarget: Int?
+    public var upgradePartTarget: Int?
 
-    public init(winePath: String? = nil, bottleName: String? = nil, lunaFilamentTarget: Int? = nil) {
+    public init(
+        winePath: String? = nil,
+        bottleName: String? = nil,
+        lunaFilamentTarget: Int? = nil,
+        upgradePartTarget: Int? = nil
+    ) {
         self.winePath = winePath?.nilIfEmpty
         self.bottleName = bottleName?.nilIfEmpty
         self.lunaFilamentTarget = lunaFilamentTarget.flatMap { $0 >= 0 ? $0 : nil }
+        self.upgradePartTarget = upgradePartTarget.flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 
@@ -217,10 +233,19 @@ public struct TrainerMemoryAddressCache: Codable, Equatable, Sendable {
 
     public var ammoAddresses: [UInt64]
     public var lunaFilamentValueAddress: UInt64?
+    public var upgradePartValueAddress: UInt64?
+    public var upgradePartCurrentValue: Int?
 
-    public init(ammoAddresses: [UInt64] = [], lunaFilamentValueAddress: UInt64? = nil) {
+    public init(
+        ammoAddresses: [UInt64] = [],
+        lunaFilamentValueAddress: UInt64? = nil,
+        upgradePartValueAddress: UInt64? = nil,
+        upgradePartCurrentValue: Int? = nil
+    ) {
         self.ammoAddresses = Self.uniqueNonzero(ammoAddresses)
         self.lunaFilamentValueAddress = lunaFilamentValueAddress.flatMap { $0 == 0 ? nil : $0 }
+        self.upgradePartValueAddress = upgradePartValueAddress.flatMap { $0 == 0 ? nil : $0 }
+        self.upgradePartCurrentValue = upgradePartCurrentValue.flatMap { $0 >= 0 ? $0 : nil }
     }
 
     public var hasCompleteAmmoCache: Bool {
@@ -228,6 +253,24 @@ public struct TrainerMemoryAddressCache: Codable, Equatable, Sendable {
     }
 
     public var summaryTitle: String {
+        if upgradePartValueAddress != nil {
+            var labels: [String] = []
+            if hasCompleteAmmoCache {
+                labels.append("Ammo")
+            } else if !ammoAddresses.isEmpty {
+                labels.append("Ammo 부분")
+            }
+            if lunaFilamentValueAddress != nil {
+                labels.append("Luna")
+            }
+            if let upgradePartCurrentValue {
+                labels.append("Upgrade \(upgradePartCurrentValue)")
+            } else {
+                labels.append("Upgrade")
+            }
+            return "\(labels.joined(separator: "/")) cached · 재검증 후 사용"
+        }
+
         switch (hasCompleteAmmoCache, lunaFilamentValueAddress != nil, ammoAddresses.isEmpty) {
         case (true, true, _):
             return "Ammo/Luna cached · 재검증 후 사용"
@@ -267,6 +310,11 @@ public struct TrainerMemoryAddressCache: Codable, Equatable, Sendable {
                 let currentValue = Self.intValue(named: "current_value", in: line)
                 if currentValue != 0, let valueAddress = Self.hexValue(named: "value_addr", in: line), valueAddress != 0 {
                     next.lunaFilamentValueAddress = valueAddress
+                }
+            } else if line.hasPrefix("upgrade_part_candidate") {
+                if let valueAddress = Self.hexValue(named: "value_addr", in: line), valueAddress != 0 {
+                    next.upgradePartValueAddress = valueAddress
+                    next.upgradePartCurrentValue = Self.intValue(named: "current_value", in: line)
                 }
             }
         }
@@ -353,7 +401,9 @@ public enum TrainerSettingsMatrixAction: Equatable, Sendable {
     case chooseWine
     case editBottle
     case editLunaTarget
+    case editUpgradeTarget
     case resetAddressCache
+    case openLastLog
 }
 
 public struct TrainerSettingsMatrixRow: Equatable, Sendable {
@@ -378,7 +428,75 @@ public struct TrainerSettingsMatrixPresentation: Equatable, Sendable {
             TrainerSettingsMatrixRow(title: "Wine", detail: paths.wine.path, actionTitle: "선택", action: .chooseWine),
             TrainerSettingsMatrixRow(title: "Bottle", detail: paths.bottleName, actionTitle: "변경", action: .editBottle),
             TrainerSettingsMatrixRow(title: "Luna Target", detail: String(paths.lunaFilamentTarget), actionTitle: "수정", action: .editLunaTarget),
-            TrainerSettingsMatrixRow(title: "Address Cache", detail: cache.summaryTitle, actionTitle: "초기화", action: .resetAddressCache)
+            TrainerSettingsMatrixRow(title: "Upgrade Target", detail: String(paths.upgradePartTarget), actionTitle: "수정", action: .editUpgradeTarget),
+            TrainerSettingsMatrixRow(title: "Address Cache", detail: cache.summaryTitle, actionTitle: "초기화", action: .resetAddressCache),
+            TrainerSettingsMatrixRow(title: "Log", detail: "마지막 실행 로그", actionTitle: "열기", action: .openLastLog)
+        ]
+    }
+}
+
+public struct TrainerCheatCardPresentation: Equatable, Sendable {
+    public let title: String
+    public let detail: String
+    public let badgeTitle: String
+    public let primaryActionTitle: String
+    public let primaryAction: TrainerMenuAction
+    public let primaryActionEnabled: Bool
+    public let secondaryActionTitle: String?
+    public let secondaryAction: TrainerMenuAction?
+
+    public init(
+        title: String,
+        detail: String,
+        badgeTitle: String,
+        primaryActionTitle: String,
+        primaryAction: TrainerMenuAction,
+        primaryActionEnabled: Bool,
+        secondaryActionTitle: String? = nil,
+        secondaryAction: TrainerMenuAction? = nil
+    ) {
+        self.title = title
+        self.detail = detail
+        self.badgeTitle = badgeTitle
+        self.primaryActionTitle = primaryActionTitle
+        self.primaryAction = primaryAction
+        self.primaryActionEnabled = primaryActionEnabled
+        self.secondaryActionTitle = secondaryActionTitle
+        self.secondaryAction = secondaryAction
+    }
+}
+
+public struct TrainerCheatPanelPresentation: Equatable, Sendable {
+    public let cards: [TrainerCheatCardPresentation]
+
+    public init(paths: TrainerPaths, report: TrainerReadinessReport) {
+        self.cards = [
+            TrainerCheatCardPresentation(
+                title: "Ammo",
+                detail: "탄약 9999 적용. Cache 재검증 후 실패 시 target을 다시 찾습니다.",
+                badgeTitle: report.canAttemptAmmoApply ? "Apply-ready" : "Connect first",
+                primaryActionTitle: "Ammo 적용…",
+                primaryAction: .applyAmmo,
+                primaryActionEnabled: report.canAttemptAmmoApply,
+                secondaryActionTitle: "원복",
+                secondaryAction: .restoreAmmo
+            ),
+            TrainerCheatCardPresentation(
+                title: "Luna Filament",
+                detail: "설정된 목표값으로 적용합니다. 값 상한 없이 저장/수정할 수 있습니다.",
+                badgeTitle: "Target \(paths.lunaFilamentTarget)",
+                primaryActionTitle: "Luna 적용…",
+                primaryAction: .applyLunaFilament,
+                primaryActionEnabled: report.canAttemptLunaFilamentApply
+            ),
+            TrainerCheatCardPresentation(
+                title: "강화 부품",
+                detail: "Signature 후보가 정확히 1개일 때만 목표값을 적용합니다.",
+                badgeTitle: "Target \(paths.upgradePartTarget)",
+                primaryActionTitle: "강화 부품 적용…",
+                primaryAction: .applyUpgradePart,
+                primaryActionEnabled: report.canAttemptUpgradePartScan
+            )
         ]
     }
 }
@@ -446,6 +564,7 @@ public enum TrainerMenuAction: Equatable, Sendable {
     case checkReadiness
     case applyAmmo
     case applyLunaFilament
+    case applyUpgradePart
     case restoreAmmo
     case openSettings
     case openLastLog
@@ -478,6 +597,7 @@ public struct TrainerMenuPresentation: Equatable, Sendable {
             TrainerMenuItemPresentation(title: "게임 연결 확인", action: .checkReadiness, isEnabled: actionsEnabled),
             TrainerMenuItemPresentation(title: "Ammo 적용…", action: .applyAmmo, isEnabled: report.canAttemptAmmoApply && actionsEnabled),
             TrainerMenuItemPresentation(title: "Luna 적용…", action: .applyLunaFilament, isEnabled: report.canAttemptLunaFilamentApply && actionsEnabled),
+            TrainerMenuItemPresentation(title: "강화 부품 적용…", action: .applyUpgradePart, isEnabled: report.canAttemptUpgradePartScan && actionsEnabled),
             TrainerMenuItemPresentation(title: "탄약 원복…", action: .restoreAmmo, isEnabled: actionsEnabled),
             TrainerMenuItemPresentation(title: "설정…", action: .openSettings, isEnabled: actionsEnabled),
             TrainerMenuItemPresentation(title: "마지막 로그", action: .openLastLog, isEnabled: actionsEnabled),
@@ -539,8 +659,10 @@ public struct TrainerPaths: Equatable, Sendable {
     public let trainer: URL
     public let lunaPatch: URL
     public let resourceProbe: URL
+    public let upgradePartProbe: URL
     public let processProbe: URL
     public let lunaFilamentTarget: Int
+    public let upgradePartTarget: Int
     public let menubarLastLog: URL
     public let configURL: URL
     public let targetCacheURL: URL
@@ -552,8 +674,10 @@ public struct TrainerPaths: Equatable, Sendable {
         trainer: URL,
         lunaPatch: URL,
         resourceProbe: URL,
+        upgradePartProbe: URL,
         processProbe: URL,
         lunaFilamentTarget: Int,
+        upgradePartTarget: Int,
         menubarLastLog: URL,
         configURL: URL,
         targetCacheURL: URL
@@ -564,8 +688,10 @@ public struct TrainerPaths: Equatable, Sendable {
         self.trainer = trainer
         self.lunaPatch = lunaPatch
         self.resourceProbe = resourceProbe
+        self.upgradePartProbe = upgradePartProbe
         self.processProbe = processProbe
         self.lunaFilamentTarget = lunaFilamentTarget
+        self.upgradePartTarget = upgradePartTarget
         self.menubarLastLog = menubarLastLog
         self.configURL = configURL
         self.targetCacheURL = targetCacheURL
@@ -590,6 +716,7 @@ public struct TrainerPaths: Equatable, Sendable {
             ?? environment["PRAGMATA_CROSSOVER_BOTTLE"]?.nilIfEmpty
             ?? "Steam"
         let lunaFilamentTarget = userConfig?.lunaFilamentTarget ?? defaultLunaFilamentTarget
+        let upgradePartTarget = userConfig?.upgradePartTarget ?? defaultUpgradePartTarget
         let trainerToolRoot = findTrainerToolRoot(resourceRoot: resourceRoot, workingDirectory: workingDirectory)
         let wine = userConfig?.winePath.map { URL(fileURLWithPath: $0) }
             ?? environment["PRAGMATA_CROSSOVER_WINE"]?.nilIfEmpty.map { URL(fileURLWithPath: $0) }
@@ -604,8 +731,10 @@ public struct TrainerPaths: Equatable, Sendable {
             trainer: trainerToolRoot.appendingPathComponent("pragmata_win_trainer.exe"),
             lunaPatch: trainerToolRoot.appendingPathComponent("pragmata_luna_patch.exe"),
             resourceProbe: trainerToolRoot.appendingPathComponent("pragmata_resource_probe.exe"),
+            upgradePartProbe: trainerToolRoot.appendingPathComponent("pragmata_upgrade_part_probe.exe"),
             processProbe: trainerToolRoot.appendingPathComponent("pragmata_win_mem_probe.exe"),
             lunaFilamentTarget: lunaFilamentTarget,
+            upgradePartTarget: upgradePartTarget,
             menubarLastLog: log,
             configURL: configURL,
             targetCacheURL: appSupport.appendingPathComponent("target-address-cache.json")
@@ -623,6 +752,7 @@ public struct TrainerPaths: Equatable, Sendable {
             PathDiagnostic(label: "Ammo trainer", url: trainer, exists: fileExists(trainer)),
             PathDiagnostic(label: "Luna filament patcher", url: lunaPatch, exists: fileExists(lunaPatch)),
             PathDiagnostic(label: "Resource probe", url: resourceProbe, exists: fileExists(resourceProbe)),
+            PathDiagnostic(label: "Upgrade part probe", url: upgradePartProbe, exists: fileExists(upgradePartProbe)),
             PathDiagnostic(label: "Process probe", url: processProbe, exists: fileExists(processProbe)),
             PathDiagnostic(label: "Config file", url: configURL, exists: fileExists(configURL)),
             PathDiagnostic(label: "Target cache", url: targetCacheURL, exists: fileExists(targetCacheURL))
@@ -633,6 +763,7 @@ public struct TrainerPaths: Equatable, Sendable {
         [
             TrainerConfigurationSummaryItem(title: "Bottle", detail: bottleName),
             TrainerConfigurationSummaryItem(title: "Luna 목표값", detail: String(lunaFilamentTarget)),
+            TrainerConfigurationSummaryItem(title: "강화 부품 목표값", detail: String(upgradePartTarget)),
             TrainerConfigurationSummaryItem(title: "Tools", detail: containsRequiredTrainerTools(trainerToolRoot) ? "Ready" : "Missing")
         ]
     }
@@ -729,6 +860,7 @@ private let requiredTrainerToolNames = [
     "pragmata_win_trainer.exe",
     "pragmata_luna_patch.exe",
     "pragmata_resource_probe.exe",
+    "pragmata_upgrade_part_probe.exe",
     "pragmata_win_mem_probe.exe"
 ]
 
@@ -768,6 +900,16 @@ public enum TrainerActionPlan {
             TrainerAction.restoreAmmo.command(paths: paths, cache: cache)
         ]
     }
+
+    public static func scanUpgradePartCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
+        guard readiness.canAttemptUpgradePartScan else { return [] }
+        return [TrainerAction.scanUpgradePart.command(paths: paths)]
+    }
+
+    public static func applyUpgradePartCommands(paths: TrainerPaths, readiness: TrainerReadinessReport) -> [TrainerCommand] {
+        guard readiness.canAttemptUpgradePartScan else { return [] }
+        return [TrainerAction.patchUpgradePart.command(paths: paths)]
+    }
 }
 
 public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
@@ -778,6 +920,8 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
     case patchLunaFilament
     case scanLunaFilament
     case scanResourcePairsNonzero
+    case scanUpgradePart
+    case patchUpgradePart
 
     public var id: String { rawValue }
 
@@ -797,14 +941,18 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
             return "루나 필라멘트 스캔"
         case .scanResourcePairsNonzero:
             return "리소스 후보 스캔"
+        case .scanUpgradePart:
+            return "강화 부품 조사"
+        case .patchUpgradePart:
+            return "강화 부품 적용"
         }
     }
 
     public var isWriteAction: Bool {
         switch self {
-        case .applyInfiniteAmmo, .restoreAmmo, .patchLunaFilament:
+        case .applyInfiniteAmmo, .restoreAmmo, .patchLunaFilament, .patchUpgradePart:
             return true
-        case .probeProcess, .scanAmmo, .scanLunaFilament, .scanResourcePairsNonzero:
+        case .probeProcess, .scanAmmo, .scanLunaFilament, .scanResourcePairsNonzero, .scanUpgradePart:
             return false
         }
     }
@@ -837,6 +985,10 @@ public enum TrainerAction: String, CaseIterable, Identifiable, Sendable {
             return wineCommand(executable: paths.lunaPatch, arguments: ["--scan-luna-filament"], paths: paths)
         case .scanResourcePairsNonzero:
             return wineCommand(executable: paths.resourceProbe, arguments: ["--scan-resource-pairs-nonzero"], paths: paths)
+        case .scanUpgradePart:
+            return wineCommand(executable: paths.upgradePartProbe, arguments: ["--scan-upgrade-part"], paths: paths)
+        case .patchUpgradePart:
+            return wineCommand(executable: paths.upgradePartProbe, arguments: ["--patch-upgrade-part", String(paths.upgradePartTarget)], paths: paths)
         }
     }
 

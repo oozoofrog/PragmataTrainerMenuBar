@@ -8,6 +8,7 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertTrue(paths.trainer.path.hasSuffix("pragmata_win_trainer.exe"))
         XCTAssertTrue(paths.lunaPatch.path.hasSuffix("pragmata_luna_patch.exe"))
         XCTAssertTrue(paths.resourceProbe.path.hasSuffix("pragmata_resource_probe.exe"))
+        XCTAssertTrue(paths.upgradePartProbe.path.hasSuffix("pragmata_upgrade_part_probe.exe"))
         XCTAssertTrue(paths.processProbe.path.hasSuffix("pragmata_win_mem_probe.exe"))
         XCTAssertTrue(paths.targetCacheURL.path.hasSuffix("target-address-cache.json"))
     }
@@ -37,7 +38,12 @@ final class TrainerCoreTests: XCTestCase {
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         _ = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
-        let config = TrainerUserConfig(winePath: temp.appendingPathComponent("wine").path, bottleName: "Steam", lunaFilamentTarget: 123456)
+        let config = TrainerUserConfig(
+            winePath: temp.appendingPathComponent("wine").path,
+            bottleName: "Steam",
+            lunaFilamentTarget: 123456,
+            upgradePartTarget: 33
+        )
         let paths = TrainerPaths.makeDefaults(
             resourceRoot: temp,
             homeDirectory: temp,
@@ -50,6 +56,7 @@ final class TrainerCoreTests: XCTestCase {
 
         XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "Bottle", detail: "Steam")))
         XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "Luna 목표값", detail: "123456")))
+        XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "강화 부품 목표값", detail: "33")))
         XCTAssertTrue(summary.contains(TrainerConfigurationSummaryItem(title: "Tools", detail: "Ready")))
     }
 
@@ -70,12 +77,49 @@ final class TrainerCoreTests: XCTestCase {
 
         let rows = TrainerSettingsMatrixPresentation(paths: paths, cache: cache).rows
 
-        XCTAssertEqual(rows.map(\.title), ["Wine", "Bottle", "Luna Target", "Address Cache"])
-        XCTAssertEqual(rows.map(\.actionTitle), ["선택", "변경", "수정", "초기화"])
+        XCTAssertEqual(rows.map(\.title), ["Wine", "Bottle", "Luna Target", "Upgrade Target", "Address Cache", "Log"])
+        XCTAssertEqual(rows.map(\.actionTitle), ["선택", "변경", "수정", "수정", "초기화", "열기"])
         XCTAssertTrue(rows[0].detail.contains("wine"))
         XCTAssertEqual(rows[1].detail, "Steam")
         XCTAssertEqual(rows[2].detail, "22222")
-        XCTAssertEqual(rows[3].detail, "부분 cache · 실패 시 full scan")
+        XCTAssertEqual(rows[3].detail, "33")
+        XCTAssertEqual(rows[4].detail, "부분 cache · 실패 시 full scan")
+    }
+
+    func testMainPanelsKeepCheatsFixedAndSetupResizableForWinePathTruncation() throws {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/PragmataTrainerMenuBar/main.swift"),
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(source.contains("detail.lineBreakMode = .byTruncatingMiddle"))
+        XCTAssertTrue(source.contains("detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)"))
+        XCTAssertTrue(source.contains("cheatPanel.widthAnchor.constraint(equalToConstant: 430).isActive = true"))
+        XCTAssertTrue(source.contains("setupPanel.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true"))
+        XCTAssertTrue(source.contains("setupPanel.setContentHuggingPriority(.defaultLow, for: .horizontal)"))
+        XCTAssertTrue(source.contains("setupPanel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)"))
+        XCTAssertFalse(source.contains("setupPanel.widthAnchor.constraint(equalToConstant:"))
+        XCTAssertTrue(source.contains("stack.alignment = .width"))
+    }
+
+    func testCheatPanelPresentationPutsCheatActionsFirst() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "메모리 접근", status: .passed, detail: "메모리 접근 확인됨")
+            ]
+        )
+        let paths = TrainerPaths.makeDefaults(userConfig: TrainerUserConfig(lunaFilamentTarget: 22222, upgradePartTarget: 33))
+
+        let presentation = TrainerCheatPanelPresentation(paths: paths, report: report)
+
+        XCTAssertEqual(presentation.cards.map(\.title), ["Ammo", "Luna Filament", "강화 부품"])
+        XCTAssertEqual(presentation.cards.map(\.primaryActionTitle), ["Ammo 적용…", "Luna 적용…", "강화 부품 적용…"])
+        XCTAssertEqual(presentation.cards[0].secondaryActionTitle, "원복")
+        XCTAssertEqual(presentation.cards[1].badgeTitle, "Target 22222")
+        XCTAssertEqual(presentation.cards[2].badgeTitle, "Target 33")
+        XCTAssertEqual(presentation.cards.map(\.primaryAction), [.applyAmmo, .applyLunaFilament, .applyUpgradePart])
     }
 
     func testAddressCacheSummaryStatesForSettingsMatrix() {
@@ -161,6 +205,7 @@ final class TrainerCoreTests: XCTestCase {
             "게임 연결 확인",
             "Ammo 적용…",
             "Luna 적용…",
+            "강화 부품 적용…",
             "탄약 원복…",
             "설정…",
             "마지막 로그",
@@ -185,6 +230,7 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertFalse(presentation.items.first { $0.action == .checkReadiness }?.isEnabled ?? true)
         XCTAssertFalse(presentation.items.first { $0.action == .applyAmmo }?.isEnabled ?? true)
         XCTAssertFalse(presentation.items.first { $0.action == .applyLunaFilament }?.isEnabled ?? true)
+        XCTAssertFalse(presentation.items.first { $0.action == .applyUpgradePart }?.isEnabled ?? true)
         XCTAssertFalse(presentation.items.first { $0.action == .restoreAmmo }?.isEnabled ?? true)
     }
 
@@ -218,6 +264,70 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(command.executable, wine)
         XCTAssertEqual(command.arguments, ["--bottle", "Steam", "--", tools.appendingPathComponent("pragmata_win_trainer.exe").path, "--infinite-ammo"])
         XCTAssertNil(command.workingDirectory)
+    }
+
+    func testUpgradePartScanRunsBundledProbeInsideConfiguredBottleReadOnly() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let tools = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        let wine = temp.appendingPathComponent("wine")
+        try Data().write(to: wine)
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam")
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            userConfig: config,
+            workingDirectory: temp
+        )
+
+        let command = TrainerAction.scanUpgradePart.command(paths: paths)
+
+        XCTAssertEqual(command.executable, wine)
+        XCTAssertEqual(command.arguments, ["--bottle", "Steam", "--", tools.appendingPathComponent("pragmata_upgrade_part_probe.exe").path, "--scan-upgrade-part"])
+        XCTAssertNil(command.workingDirectory)
+        XCTAssertFalse(TrainerAction.scanUpgradePart.isWriteAction)
+    }
+
+    func testUpgradePartPatchRunsBundledProbeInsideConfiguredBottleWithDefaultTarget() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let tools = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        let wine = temp.appendingPathComponent("wine")
+        try Data().write(to: wine)
+        let config = TrainerUserConfig(winePath: wine.path, bottleName: "Steam")
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            userConfig: config,
+            workingDirectory: temp
+        )
+
+        let command = TrainerAction.patchUpgradePart.command(paths: paths)
+
+        XCTAssertEqual(paths.upgradePartTarget, 33)
+        XCTAssertEqual(command.executable, wine)
+        XCTAssertEqual(command.arguments, ["--bottle", "Steam", "--", tools.appendingPathComponent("pragmata_upgrade_part_probe.exe").path, "--patch-upgrade-part", "33"])
+        XCTAssertNil(command.workingDirectory)
+        XCTAssertTrue(TrainerAction.patchUpgradePart.isWriteAction)
+    }
+
+    func testUserConfigOverridesUpgradePartTargetWithoutCapping() throws {
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        _ = try makeTrainerToolRoot(at: temp.appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true))
+        let config = TrainerUserConfig(winePath: temp.appendingPathComponent("wine").path, bottleName: "Steam", upgradePartTarget: 123456)
+
+        let paths = TrainerPaths.makeDefaults(
+            resourceRoot: temp,
+            homeDirectory: temp,
+            environment: [:],
+            userConfig: config,
+            workingDirectory: temp
+        )
+
+        XCTAssertEqual(paths.upgradePartTarget, 123456)
     }
 
     func testLunaPatchRunsBundledPatcherInsideConfiguredBottleWithConfiguredTarget() throws {
@@ -613,12 +723,66 @@ final class TrainerCoreTests: XCTestCase {
         ammo_pattern=ammo_01 count=8 orig=0 boosted=1 infinite=0 writes=1 fails=0 first_orig=0x0 first_boosted=0x2000 first_infinite=0x0
         ammo_pattern=ammo_02 count=20 orig=0 boosted=0 infinite=1 writes=0 fails=0 first_orig=0x0 first_boosted=0x0 first_infinite=0x3000
         luna_candidate hash_addr=0x12345674 value_addr=0x12345678 current_value=10354 context=...
+        upgrade_part_candidate hash_addr=0x773243c0 value_addr=0x773243a4 current_value=1 signature=matched context=...
         """
 
         let cache = TrainerMemoryAddressCache.empty.merging(output: output)
 
         XCTAssertEqual(cache.ammoAddresses, [0x1000, 0x2000, 0x3000])
         XCTAssertEqual(cache.lunaFilamentValueAddress, 0x12345678)
+        XCTAssertEqual(cache.upgradePartValueAddress, 0x773243a4)
+        XCTAssertEqual(cache.upgradePartCurrentValue, 1)
+    }
+
+    func testUpgradePartScanPlanRunsAfterConnectionProbeWithoutWriting() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "메모리 접근", status: .passed, detail: "메모리 접근 확인됨")
+            ]
+        )
+
+        XCTAssertEqual(
+            TrainerActionPlan.scanUpgradePartCommands(paths: .defaults, readiness: report),
+            [TrainerAction.scanUpgradePart.command(paths: .defaults)]
+        )
+    }
+
+    func testUpgradePartProbeUsesSignatureReadOnlyLocator() throws {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let source = try String(
+            contentsOf: root.appendingPathComponent("TrainerTools/win_mem_probe/pragmata_upgrade_part_probe.c"),
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(source.contains("static const uint32_t UPGRADE_PART_HASH = 701076331u;"))
+        XCTAssertTrue(source.contains("static const int VALUE_OFFSET_INTS = -7;"))
+        XCTAssertTrue(source.contains("--scan-upgrade-part"))
+        XCTAssertTrue(source.contains("upgrade_part_candidate"))
+        XCTAssertFalse(source.contains("--restore-upgrade-part"))
+        XCTAssertFalse(source.contains("NEW_VALUE = 9999"))
+    }
+
+    func testUpgradePartProbeSupportsGuardedPatchMode() throws {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let source = try String(
+            contentsOf: root.appendingPathComponent("TrainerTools/win_mem_probe/pragmata_upgrade_part_probe.c"),
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(source.contains("--patch-upgrade-part <target_value>"))
+        XCTAssertTrue(source.contains("WriteProcessMemory"))
+        XCTAssertTrue(source.contains("candidate_count == 1"))
+        XCTAssertTrue(source.contains("upgrade_part_patch_summary"))
+        XCTAssertFalse(source.contains("NEW_VALUE = 9999"))
+    }
+
+    func testTrainerToolsDoNotShipUnsafeUpgradePartPatchers() throws {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            .appendingPathComponent("TrainerTools/win_mem_probe", isDirectory: true)
+        let filenames = try FileManager.default.contentsOfDirectory(atPath: root.path)
+
+        XCTAssertFalse(filenames.contains { $0.hasPrefix("pragmata_upgrade_part_patch") })
     }
 
     func testMemoryAddressCacheReplacesStaleAmmoCacheAfterFallbackFullScan() {
@@ -724,6 +888,20 @@ final class TrainerCoreTests: XCTestCase {
         XCTAssertEqual(TrainerActionPlan.applyLunaFilamentCommands(paths: .defaults, readiness: report), [])
     }
 
+    func testUpgradePartApplyPlanRunsAfterConnectionProbe() {
+        let report = TrainerReadinessReport(
+            state: .gameDetected,
+            checks: [
+                TrainerReadinessCheck(title: "메모리 접근", status: .passed, detail: "메모리 접근 확인됨")
+            ]
+        )
+
+        XCTAssertEqual(
+            TrainerActionPlan.applyUpgradePartCommands(paths: .defaults, readiness: report),
+            [TrainerAction.patchUpgradePart.command(paths: .defaults)]
+        )
+    }
+
     func testAmmoApplyPlanRunsWhenOnlyAmmoTargetIsReady() {
         let report = TrainerReadinessReport(
             state: .gameDetected,
@@ -779,6 +957,7 @@ final class TrainerCoreTests: XCTestCase {
         try Data().write(to: root.appendingPathComponent("pragmata_win_trainer.exe"))
         try Data().write(to: root.appendingPathComponent("pragmata_luna_patch.exe"))
         try Data().write(to: root.appendingPathComponent("pragmata_resource_probe.exe"))
+        try Data().write(to: root.appendingPathComponent("pragmata_upgrade_part_probe.exe"))
         try Data().write(to: root.appendingPathComponent("pragmata_win_mem_probe.exe"))
         return root
     }

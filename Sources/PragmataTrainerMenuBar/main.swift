@@ -117,13 +117,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusDetailLabel = NSTextField(labelWithString: "필요한 설정을 확인한 뒤 게임 연결을 확인하세요. 적용은 각 버튼에서 별도로 실행합니다.")
     private let badgeLabel = NSTextField(labelWithString: "OFFLINE")
     private let progressIndicator = NSProgressIndicator()
+    private let cheatPanelStack = NSStackView()
     private let settingsMatrixStack = NSStackView()
     private let checkButton = NSButton(title: "게임 연결 확인", target: nil, action: #selector(checkReadiness))
-    private let applyAmmoButton = NSButton(title: "Ammo 적용…", target: nil, action: #selector(applyAmmoValues))
-    private let applyLunaButton = NSButton(title: "Luna 적용…", target: nil, action: #selector(applyLunaFilamentValues))
-    private let restoreButton = NSButton(title: "탄약 원복…", target: nil, action: #selector(restoreValues))
-    private let logButton = NSButton(title: "마지막 로그", target: nil, action: #selector(openLastLog))
-    private let settingsButton = NSButton(title: "설정…", target: nil, action: #selector(openSettings))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -142,13 +138,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildWindow() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: 860, height: 560),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "PRAGMATA Trainer"
-        window.minSize = NSSize(width: 720, height: 400)
+        window.minSize = NSSize(width: 760, height: 500)
         window.center()
 
         let contentView = NSView()
@@ -159,15 +155,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         configureHeroText()
         configureButtons()
 
-        settingsMatrixStack.orientation = .vertical
-        settingsMatrixStack.alignment = .leading
-        settingsMatrixStack.distribution = .fill
-        settingsMatrixStack.spacing = 0
+        configurePanelStacks()
 
         let heroCard = makeHeroCard()
-        let actionBar = makeActionBar()
+        let mainContent = makeMainContent()
 
-        let rootStack = NSStackView(views: [heroCard, settingsMatrixStack, actionBar])
+        let rootStack = NSStackView(views: [heroCard, mainContent])
         rootStack.translatesAutoresizingMaskIntoConstraints = false
         rootStack.orientation = .vertical
         rootStack.alignment = .leading
@@ -182,8 +175,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             rootStack.topAnchor.constraint(equalTo: contentView.topAnchor),
             rootStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
             heroCard.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
-            settingsMatrixStack.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
-            actionBar.widthAnchor.constraint(equalTo: rootStack.widthAnchor)
+            mainContent.widthAnchor.constraint(equalTo: rootStack.widthAnchor)
         ])
 
         self.window = window
@@ -217,12 +209,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func configureButtons() {
-        for button in [checkButton, applyAmmoButton, applyLunaButton, restoreButton, logButton, settingsButton] {
-            button.target = self
-            button.bezelStyle = .rounded
-            button.controlSize = .regular
-        }
+        checkButton.target = self
+        checkButton.bezelStyle = .rounded
+        checkButton.controlSize = .regular
         checkButton.keyEquivalent = "\r"
+    }
+
+    private func configurePanelStacks() {
+        for stack in [cheatPanelStack, settingsMatrixStack] {
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.distribution = .fill
+            stack.spacing = 10
+        }
+        settingsMatrixStack.spacing = 0
     }
 
     private func configureStatusItem() {
@@ -260,10 +260,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         textStack.alignment = .leading
         textStack.spacing = 5
 
+        let actionStack = NSStackView(views: [badgeLabel, checkButton])
+        actionStack.orientation = .vertical
+        actionStack.alignment = .trailing
+        actionStack.spacing = 8
+        actionStack.setContentHuggingPriority(.required, for: .horizontal)
+
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let layout = NSStackView(views: [textStack, spacer, badgeLabel])
+        let layout = NSStackView(views: [textStack, spacer, actionStack])
         layout.orientation = .horizontal
         layout.alignment = .top
         layout.spacing = 16
@@ -271,58 +277,33 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         return paddedCard(layout, background: .controlBackgroundColor, cornerRadius: 16, insets: NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18))
     }
 
-    private func makeActionBar() -> NSView {
-        let connectionSection = groupedActionSection(
-            title: "Connection",
-            detail: "PRAGMATA.exe · memory access",
-            buttons: [checkButton]
-        )
-        let applySection = groupedActionSection(
-            title: "Apply",
-            detail: "개별 기능 실행",
-            buttons: [applyAmmoButton, applyLunaButton, restoreButton]
-        )
-        let utilitySection = groupedActionSection(
-            title: "Utility",
-            detail: "설정과 로그",
-            buttons: [settingsButton, logButton]
-        )
+    private func makeMainContent() -> NSView {
+        let cheatPanel = titledPanel(title: "Cheats", content: cheatPanelStack)
+        let setupPanel = titledPanel(title: "Setup", content: settingsMatrixStack)
+        cheatPanel.widthAnchor.constraint(equalToConstant: 430).isActive = true
+        setupPanel.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        setupPanel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        setupPanel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        connectionSection.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
-        applySection.widthAnchor.constraint(greaterThanOrEqualToConstant: 310).isActive = true
-        utilitySection.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
-
-        let stack = NSStackView(views: [connectionSection, applySection, utilitySection])
+        let stack = NSStackView(views: [cheatPanel, setupPanel])
         stack.orientation = .horizontal
         stack.alignment = .top
         stack.distribution = .fill
-        stack.spacing = 10
-
-        return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 14, insets: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+        stack.spacing = 14
+        return stack
     }
 
-    private func groupedActionSection(title: String, detail: String, buttons: [NSButton]) -> NSView {
+    private func titledPanel(title: String, content: NSView) -> NSView {
         let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .boldSystemFont(ofSize: 11)
+        titleLabel.font = .boldSystemFont(ofSize: 13)
         titleLabel.textColor = .secondaryLabelColor
 
-        let detailLabel = NSTextField(labelWithString: detail)
-        detailLabel.font = .systemFont(ofSize: 11)
-        detailLabel.textColor = .secondaryLabelColor
-        detailLabel.lineBreakMode = .byTruncatingTail
-        detailLabel.maximumNumberOfLines = 1
-
-        let buttonRow = NSStackView(views: buttons.map { $0 as NSView })
-        buttonRow.orientation = .horizontal
-        buttonRow.alignment = .centerY
-        buttonRow.spacing = 7
-
-        let stack = NSStackView(views: [titleLabel, detailLabel, buttonRow])
+        let stack = NSStackView(views: [titleLabel, content])
         stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 6
+        stack.alignment = .width
+        stack.spacing = 10
 
-        return stack
+        return paddedCard(stack, background: .controlBackgroundColor, cornerRadius: 14, insets: NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14))
     }
 
     private func render(report: TrainerReadinessReport) {
@@ -339,9 +320,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             progressIndicator.startAnimation(nil)
         }
 
-        for view in settingsMatrixStack.arrangedSubviews {
-            settingsMatrixStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
+        clearArrangedSubviews(cheatPanelStack)
+        clearArrangedSubviews(settingsMatrixStack)
+
+        let cheatPanel = TrainerCheatPanelPresentation(paths: paths, report: report)
+        for card in cheatPanel.cards {
+            let cardView = cheatCard(for: card)
+            cheatPanelStack.addArrangedSubview(cardView)
+            cardView.widthAnchor.constraint(equalTo: cheatPanelStack.widthAnchor).isActive = true
         }
 
         let settingsMatrix = TrainerSettingsMatrixPresentation(paths: paths, cache: targetCache)
@@ -352,13 +338,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         checkButton.isEnabled = !isRunningAction
-        applyAmmoButton.isEnabled = report.canAttemptAmmoApply && !isRunningAction
-        applyLunaButton.isEnabled = report.canAttemptLunaFilamentApply && !isRunningAction
-        restoreButton.isEnabled = !isRunningAction
-        logButton.isEnabled = !isRunningAction
-        settingsButton.isEnabled = !isRunningAction
 
         rebuildStatusMenu(report: report)
+    }
+
+    private func clearArrangedSubviews(_ stack: NSStackView) {
+        for view in stack.arrangedSubviews {
+            stack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
     }
 
     private func rebuildStatusMenu(report: TrainerReadinessReport) {
@@ -385,7 +373,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             menuItem.isEnabled = item.isEnabled
             menu.addItem(menuItem)
 
-            if item.action == .openWindow || item.action == .applyLunaFilament || item.action == .openLastLog {
+            if item.action == .openWindow || item.action == .applyUpgradePart || item.action == .openLastLog {
                 menu.addItem(.separator())
             }
         }
@@ -403,6 +391,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             return #selector(applyAmmoValues)
         case .applyLunaFilament:
             return #selector(applyLunaFilamentValues)
+        case .applyUpgradePart:
+            return #selector(applyUpgradePartValues)
         case .restoreAmmo:
             return #selector(restoreValues)
         case .openSettings:
@@ -422,9 +412,64 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             return #selector(editBottleName)
         case .editLunaTarget:
             return #selector(editLunaTarget)
+        case .editUpgradeTarget:
+            return #selector(editUpgradeTarget)
         case .resetAddressCache:
             return #selector(resetAddressCache)
+        case .openLastLog:
+            return #selector(openLastLog)
         }
+    }
+
+    private func cheatCard(for card: TrainerCheatCardPresentation) -> NSView {
+        let title = NSTextField(labelWithString: card.title)
+        title.font = .boldSystemFont(ofSize: 18)
+
+        let badge = NSTextField(labelWithString: card.badgeTitle)
+        badge.font = .boldSystemFont(ofSize: 11)
+        badge.textColor = .white
+        badge.alignment = .center
+        badge.wantsLayer = true
+        badge.layer?.backgroundColor = cgColor(.systemGreen)
+        badge.layer?.cornerRadius = 10
+        badge.layer?.masksToBounds = true
+        badge.setContentHuggingPriority(.required, for: .horizontal)
+
+        let titleRow = NSStackView(views: [title, NSView(), badge])
+        titleRow.orientation = .horizontal
+        titleRow.alignment = .centerY
+        titleRow.spacing = 10
+
+        let detail = NSTextField(labelWithString: card.detail)
+        detail.font = .systemFont(ofSize: 12)
+        detail.textColor = .secondaryLabelColor
+        detail.lineBreakMode = .byWordWrapping
+        detail.maximumNumberOfLines = 2
+
+        let primaryButton = NSButton(title: card.primaryActionTitle, target: self, action: selector(for: card.primaryAction))
+        primaryButton.bezelStyle = .rounded
+        primaryButton.controlSize = .large
+        primaryButton.isEnabled = card.primaryActionEnabled && !isRunningAction
+
+        var buttons: [NSView] = [primaryButton]
+        if let secondaryActionTitle = card.secondaryActionTitle, let secondaryAction = card.secondaryAction {
+            let secondaryButton = NSButton(title: secondaryActionTitle, target: self, action: selector(for: secondaryAction))
+            secondaryButton.bezelStyle = .rounded
+            secondaryButton.controlSize = .large
+            secondaryButton.isEnabled = !isRunningAction
+            buttons.append(secondaryButton)
+        }
+
+        let buttonRow = NSStackView(views: buttons)
+        buttonRow.orientation = .horizontal
+        buttonRow.alignment = .centerY
+        buttonRow.spacing = 8
+
+        let stack = NSStackView(views: [titleRow, detail, buttonRow])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        return paddedCard(stack, background: .windowBackgroundColor, cornerRadius: 12, insets: NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14))
     }
 
     private func settingsMatrixRow(for row: TrainerSettingsMatrixRow) -> NSView {
@@ -439,6 +484,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         detail.lineBreakMode = .byTruncatingMiddle
         detail.maximumNumberOfLines = 1
         detail.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let button = NSButton(title: row.actionTitle, target: self, action: selector(for: row.action))
         button.bezelStyle = .rounded
@@ -566,6 +612,28 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         run(commands: commands, title: "Luna 적용")
     }
 
+    @objc private func applyUpgradePartValues() {
+        guard let readiness = currentReadiness else { return }
+        let commands = TrainerActionPlan.applyUpgradePartCommands(paths: paths, readiness: readiness)
+        guard !commands.isEmpty else {
+            showError(title: "강화 부품 적용 불가", message: "먼저 게임에 연결해 PRAGMATA 프로세스와 메모리 접근을 확인하세요.")
+            return
+        }
+        let message = "Signature 후보가 정확히 1개일 때만 강화 부품 목표값 \(paths.upgradePartTarget)을 적용합니다. 후보가 없거나 여러 개면 쓰지 않습니다."
+        guard confirm(title: "강화 부품을 적용할까요?", message: message) else { return }
+        run(commands: commands, title: "강화 부품 적용")
+    }
+
+    @objc private func scanUpgradePartValues() {
+        guard let readiness = currentReadiness else { return }
+        let commands = TrainerActionPlan.scanUpgradePartCommands(paths: paths, readiness: readiness)
+        guard !commands.isEmpty else {
+            showError(title: "강화 부품 조사 불가", message: "먼저 게임에 연결해 PRAGMATA 프로세스와 메모리 접근을 확인하세요.")
+            return
+        }
+        run(commands: commands, title: "강화 부품 조사")
+    }
+
     @objc private func restoreValues() {
         guard confirm(title: "탄약을 원복할까요?", message: "Luna Filament는 고정 원복값이 없어서 자동 원복하지 않습니다.") else { return }
         run(commands: TrainerActionPlan.restoreCommands(paths: paths, cache: targetCache), title: "탄약 원복")
@@ -670,6 +738,29 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc private func editUpgradeTarget() {
+        let alert = NSAlert()
+        alert.messageText = "Upgrade Target"
+        alert.informativeText = "강화 부품 목표값만 수정합니다."
+
+        let input = NSTextField(string: String(paths.upgradePartTarget))
+        input.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        alert.accessoryView = input
+
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let trimmed = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(trimmed), value >= 0 else {
+            showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
+            return
+        }
+        updateConfig { config in
+            config.upgradePartTarget = value
+        }
+    }
+
     @objc private func resetAddressCache() {
         guard confirm(title: "Address Cache를 초기화할까요?", message: "다음 적용은 full scan으로 target을 다시 찾습니다.") else { return }
         targetCache = .empty
@@ -683,17 +774,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = "이 trainer에 필요한 값만 수정합니다. PRAGMATA 폴더나 PRAGMATA.exe 위치는 필요하지 않습니다."
 
         let lunaInput = NSTextField(string: String(paths.lunaFilamentTarget))
+        let upgradeInput = NSTextField(string: String(paths.upgradePartTarget))
         let bottleInput = NSTextField(string: paths.bottleName)
         let wineLabel = NSTextField(labelWithString: paths.wine.path)
         wineLabel.lineBreakMode = .byTruncatingMiddle
         wineLabel.maximumNumberOfLines = 1
 
         lunaInput.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        upgradeInput.widthAnchor.constraint(equalToConstant: 240).isActive = true
         bottleInput.widthAnchor.constraint(equalToConstant: 240).isActive = true
         wineLabel.widthAnchor.constraint(equalToConstant: 240).isActive = true
 
         let form = NSGridView(views: [
             [formLabel("Luna 목표값"), lunaInput],
+            [formLabel("강화 부품"), upgradeInput],
             [formLabel("Bottle 이름"), bottleInput],
             [formLabel("Wine 경로"), wineLabel]
         ])
@@ -701,7 +795,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         form.rowSpacing = 8
         form.column(at: 0).xPlacement = .trailing
         form.column(at: 1).xPlacement = .fill
-        form.setFrameSize(NSSize(width: 360, height: 82))
+        form.setFrameSize(NSSize(width: 380, height: 112))
         alert.accessoryView = form
 
         alert.addButton(withTitle: "저장")
@@ -716,8 +810,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
                 return
             }
+            let trimmedUpgrade = upgradeInput.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let upgradeValue = Int(trimmedUpgrade), upgradeValue >= 0 else {
+                showError(title: "목표값 오류", message: "0 이상의 정수를 입력하세요.")
+                return
+            }
             updateConfig { config in
                 config.lunaFilamentTarget = lunaValue
+                config.upgradePartTarget = upgradeValue
                 config.bottleName = bottleInput.stringValue
             }
         case .alertSecondButtonReturn:
